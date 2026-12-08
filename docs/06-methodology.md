@@ -136,6 +136,27 @@ Market activity excludes future-dated sales and permits, and parcel detail sorts
 The database stores deed grantee and grantor names, but the API never serves them. CoDeMap publishes
 no license or terms of use; license status is unverified and raw records must not be redistributed.
 
+## Designated areas and community associations
+
+Maryland incentive-area layers are loaded statewide with only their specified attributes retained.
+The Baltimore City county GEOID is assigned only when a source county field identifies Baltimore
+City. CHAP districts use `OBJECTID` as the source key and are attributed to City of Baltimore CHAP
+under CC BY 3.0. Invalid polygon geometry is repaired and reduced to multipolygons before storage.
+
+The Community Association Directory is exported through its WebForms postback. Its stable source
+identifier is the MD5 of the uppercased, trimmed organization name and address plus the trimmed ZIP.
+Only organization fields are retained; contact details are excluded. Parcel matches use the
+organization boundary description and the parcel's neighborhood name. The source does not state a
+license, so its use is internal-only pending confirmation.
+
+## County economy (BLS)
+
+QCEW ingestion walks backward from the current quarter and stores the eight latest available county
+files; a 404 means that quarter has not been published. County totals use ownership code `0` and
+industry `10`; the private-industry table uses ownership code `5` and aggregation level `74`, with
+industry titles from the BLS titles file. LAUS stores the latest 24 available months for the four
+county unemployment, employment and labor-force series. A `P` footnote marks a preliminary value.
+
 ## Planned (not implemented)
 | Id | Formula | Needs |
 | --- | --- | --- |

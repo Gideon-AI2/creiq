@@ -247,3 +247,111 @@ sources:
         target_table: null
         update_frequency: on request
         status: integrated
+
+  - source_key: md_imap_incentive_zones
+    name: Maryland incentive and historic areas (MD iMAP)
+    publisher: State of Maryland, MD iMAP
+    homepage_url: https://mdgeodata.md.gov/imap/rest/services/BusinessEconomy/MD_IncentiveZones/FeatureServer
+    access_class: public
+    license_name: Provided as is
+    license_url: null
+    license_restrictions: >-
+      Publicly accessible and provided as is. Attribute the source to State of Maryland, MD iMAP.
+      License terms are unverified; internal analysis only until confirmed.
+    license_verified: false
+    datasets:
+      - dataset_key: md_opportunity_zone_2
+        name: Opportunity Zone 2.0
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_opportunity_zone_1
+        name: Opportunity Zone 1.0
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_enterprise_zone
+        name: Enterprise Zone
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_enterprise_zone_focus_area
+        name: Enterprise Zone Focus Area
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_sustainable_community
+        name: Sustainable Community
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_brni_area
+        name: BRNI area
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: md_arts_entertainment_district
+        name: Arts & Entertainment District
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+
+  - source_key: baltimore_chap
+    name: CHAP historic districts
+    publisher: City of Baltimore CHAP
+    homepage_url: https://services1.arcgis.com/43Lm3JYE3nM91DAF/arcgis/rest/services/CHAP/FeatureServer/0
+    access_class: public
+    license_name: Creative Commons Attribution 3.0 (CC BY 3.0)
+    license_url: https://creativecommons.org/licenses/by/3.0/
+    license_restrictions: Attribute the source to City of Baltimore CHAP.
+    license_verified: true
+    datasets:
+      - dataset_key: baltimore_chap_historic_district
+        name: CHAP historic district
+        target_table: geo.designated_area
+        update_frequency: irregular
+        status: integrated
+
+  - source_key: baltimore_cad
+    name: Baltimore City Community Association Directory
+    publisher: City of Baltimore
+    homepage_url: https://cityservices.baltimorecity.gov/CAD/SearchAssociations.aspx
+    access_class: public
+    license_name: Not stated
+    license_url: null
+    license_restrictions: >-
+      UNVERIFIED. No license is stated; internal-analysis-only until the City's terms are confirmed.
+      Contact information is excluded from storage.
+    license_verified: false
+    datasets:
+      - dataset_key: baltimore_community_associations
+        name: Community associations
+        target_table: civic.community_association
+        update_frequency: irregular
+        status: integrated
+
+  - source_key: bls
+    name: Quarterly Census of Employment and Wages and Local Area Unemployment Statistics
+    publisher: U.S. Bureau of Labor Statistics
+    homepage_url: https://www.bls.gov/data/
+    access_class: public
+    license_name: U.S. Government work (public domain)
+    license_url: https://www.bls.gov/developers/
+    license_restrictions: Public domain under 17 U.S.C. 105; attribution to the U.S. Bureau of Labor Statistics.
+    license_verified: true
+    datasets:
+      - dataset_key: bls_qcew
+        name: Quarterly Census of Employment and Wages
+        target_table: econ.qcew
+        update_frequency: quarterly
+        status: integrated
+      - dataset_key: bls_qcew_industry_titles
+        name: QCEW industry titles
+        target_table: econ.qcew_industry_title
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: bls_laus
+        name: Local Area Unemployment Statistics
+        target_table: econ.laus
+        update_frequency: monthly
+        status: integrated
