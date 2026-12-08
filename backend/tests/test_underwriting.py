@@ -391,6 +391,18 @@ def test_cap_rates_must_be_positive(field):
     assert response.status_code == 422
 
 
+def test_abatement_years_over_40_returns_422():
+    from fastapi.testclient import TestClient
+
+    from creiq.api.main import app
+
+    input_data = _inputs().model_dump(mode="json")
+    input_data["taxes"]["abatement_years"] = 41
+    response = TestClient(app).post("/api/v1/underwriting/run", json=input_data)
+
+    assert response.status_code == 422
+
+
 def test_negative_permanent_loan_cashflow_is_floored_at_zero():
     debt = _debt(_inputs(), -100000, 50000000, 30000000)
 

@@ -97,7 +97,9 @@ class Taxes(InputModel):
     assessment_ratio_of_tdc: float = Field(description="Stabilized assessment as a share of gross TDC.")
     predevelopment_assessed_value: float = Field(description="Assessment used as the abatement credit base.")
     abatement_pct: float = Field(description="Brownfield-style credit applied to city tax increment.")
-    abatement_years: int = Field(ge=0, strict=True, description="Number of years with an abatement credit.")
+    abatement_years: int = Field(
+        ge=0, le=40, strict=True, description="Number of years with an abatement credit (0–40)."
+    )
 
 
 class Acquisition(InputModel):
@@ -193,7 +195,11 @@ class BudgetLine(InputModel):
     qty: float | None = Field(default=None, ge=0, description="Input quantity for bases that require it.")
     rate: float | None = Field(default=None, description="Input rate for bases that require it.")
     in_trade_base: bool = Field(
-        default=True, description="Whether this hard-cost line is included in the trade-cost base."
+        default=True,
+        description=(
+            "Whether this hard-cost line is included in the trade-cost base. "
+            "Ignored on pct_trade lines: trade fees are computed on a fixed base and never compound."
+        ),
     )
 
 
