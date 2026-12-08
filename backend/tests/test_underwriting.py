@@ -269,6 +269,30 @@ def test_long_abatement_includes_future_retained_credits():
     assert len(result_15["pro_forma"]["years"]) == 11
 
 
+def test_nonpositive_cap_scenarios_return_null_metrics():
+    input_data = _inputs().model_dump(mode="json")
+    input_data["valuation"]["exit_cap"] = 0.005
+    input_data["valuation"]["stabilized_cap"] = 0.005
+    result = run(DealInputs.model_validate(input_data))
+
+    assert result["summary"]["tdc"] > 0
+    json.dumps(result, allow_nan=False)
+
+    invalid_exit = next(row for row in result["returns"]["exit_cap"] if row["cap"] <= 0)
+    assert invalid_exit["levered_irr"] is None
+    assert invalid_exit["unlevered_irr"] is None
+    assert invalid_exit["multiple"] is None
+
+    caps = result["sensitivity"]["profit_on_cost"]["caps"]
+    invalid_index = next(index for index, cap in enumerate(caps) if cap <= 0)
+    assert all(value is None for value in result["sensitivity"]["profit_on_cost"]["values"][invalid_index])
+    invalid_residual = next(row for row in result["sensitivity"]["residual_land"] if row["cap"] <= 0)
+    assert invalid_residual["value"] is None
+    assert invalid_residual["residual_land_value"] is None
+    assert invalid_residual["per_unit"] is None
+    assert invalid_residual["vs_land"] is None
+
+
 def test_input_validation():
     with pytest.raises(ValueError):
         Timing(start_date=date(2025, 1, 1), construction_months=40, sale_year=5)

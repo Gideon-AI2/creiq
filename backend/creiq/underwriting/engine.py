@@ -652,6 +652,17 @@ def _returns(inputs: DealInputs, draw: dict, annual: list[dict], nmtc: dict, equ
     exit_scenarios = []
     for change in _EXIT_CHANGES:
         cap = inputs.valuation.exit_cap + change
+        if cap <= 0:
+            exit_scenarios.append(
+                {
+                    "change": change,
+                    "cap": cap,
+                    "levered_irr": None,
+                    "multiple": None,
+                    "unlevered_irr": None,
+                }
+            )
+            continue
         scenario_flows = [
             {
                 **row,
@@ -718,13 +729,17 @@ def _sensitivity(inputs: DealInputs, summary: dict, year1: dict, year2: dict) ->
     unabated_noi = year2["unabated_noi"]
     noi = year2["noi"]
     pv_credit = year1["pv_credit"]
-    profit_values = [
-        [
-            (unabated_noi * (1 + noi_change) / (stab_cap + cap_change) + pv_credit - net_tdc) / net_tdc
-            for noi_change in _NOI_CHANGES
-        ]
-        for cap_change in _EXIT_CHANGES
-    ]
+    profit_values = []
+    for cap_change in _EXIT_CHANGES:
+        cap = stab_cap + cap_change
+        profit_values.append(
+            [None] * len(_NOI_CHANGES)
+            if cap <= 0
+            else [
+                (unabated_noi * (1 + noi_change) / cap + pv_credit - net_tdc) / net_tdc
+                for noi_change in _NOI_CHANGES
+            ]
+        )
     yield_values = [
         [
             noi * (1 + noi_change) / (net_tdc * (1 + cost_change))
@@ -735,6 +750,18 @@ def _sensitivity(inputs: DealInputs, summary: dict, year1: dict, year2: dict) ->
     residual_land = []
     for change in _EXIT_CHANGES:
         cap = stab_cap + change
+        if cap <= 0:
+            residual_land.append(
+                {
+                    "change": change,
+                    "cap": cap,
+                    "value": None,
+                    "residual_land_value": None,
+                    "per_unit": None,
+                    "vs_land": None,
+                }
+            )
+            continue
         value = unabated_noi / cap + pv_credit
         residual = value / (1 + inputs.valuation.target_profit_on_cost) - (net_tdc - land_price)
         residual_land.append(
