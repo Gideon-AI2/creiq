@@ -295,7 +295,9 @@ export function MapWorkspace() {
       const hits = map.queryRenderedFeatures(event.point, {
         layers: ["establishments-circle", "parcels-fill", "boundaries-fill"],
       });
-      const top = hits.find((hit) => hit.layer.id === "parcels-fill") ?? hits[0];
+      const top = hits.find((hit) => hit.layer.id === "establishments-circle")
+        ?? hits.find((hit) => hit.layer.id === "parcels-fill")
+        ?? hits.find((hit) => hit.layer.id === "boundaries-fill");
       const p = top?.properties ?? {};
       if (top?.layer.id === "establishments-circle") {
         new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(
