@@ -110,6 +110,22 @@ def test_md_designated_area_parser_whitelists_attributes_and_maps_baltimore_city
     assert sustainable["designated_on"].isoformat() == "2025-01-01"
 
 
+def test_brni_induction_year_is_parsed_as_year():
+    area = parse_md_area(
+        "md_brni_area",
+        {"OBJECTID_1": 1, "BRNI_AREAS": "Neighborhood", "BRNI_Short": "BRNI", "Induction_Date1": 2017.0},
+    )
+    assert area["designated_on"].isoformat() == "2017-01-01"
+    assert area["attributes"]["induction_year"] == 2017
+
+    invalid_year = parse_md_area(
+        "md_brni_area",
+        {"OBJECTID_1": 2, "BRNI_AREAS": "Invalid year", "Induction_Date1": 2201.0},
+    )
+    assert invalid_year["designated_on"] is None
+    assert invalid_year["attributes"]["induction_year"] is None
+
+
 def test_chap_parser_uses_objectid_and_preserves_raw_area_type():
     record = parse_chap_area({
         "OBJECTID": 38,

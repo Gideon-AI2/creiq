@@ -27,6 +27,7 @@ class Program:
     where: str = "1=1"
     county_field: str | None = None
     designated_field: str | None = None
+    designated_is_year: bool = False
     expires_field: str | None = None
     name_prefix: str = ""
 
@@ -68,7 +69,7 @@ MD_PROGRAMS = (
     ),
     Program(
         "md_brni_area", 16, "OBJECTID_1", "BRNI_AREAS", ("BRNI_Short",),
-        designated_field="Induction_Date1",
+        designated_field="Induction_Date1", designated_is_year=True,
     ),
     Program(
         "md_arts_entertainment_district", 2, "OBJECTID", "sitename", ("county", "website"),
@@ -105,6 +106,17 @@ def _date_value(value) -> date | None:
     return None
 
 
+def _year_value(value) -> int | None:
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not numeric.is_integer():
+        return None
+    year = int(numeric)
+    return year if 1900 <= year <= 2100 else None
+
+
 def _county_geoid(value) -> str | None:
     return BALTIMORE_CITY_GEOID if (_text(value) or "").casefold() == "baltimore city" else None
 
@@ -115,15 +127,21 @@ def parse_md_area(program: str, properties: dict) -> dict | None:
     raw_name = _text(properties.get(spec.name_field))
     if source_record_id is None or raw_name is None:
         return None
+    attributes = {field: properties.get(field) for field in spec.attribute_fields}
+    designated_on = _date_value(properties.get(spec.designated_field)) if spec.designated_field else None
+    if spec.designated_is_year:
+        induction_year = _year_value(properties.get(spec.designated_field))
+        designated_on = date(induction_year, 1, 1) if induction_year is not None else None
+        attributes["induction_year"] = induction_year
     return {
         "program": program,
         "source_record_id": source_record_id,
         "name": f"{spec.name_prefix}{raw_name}",
         "state_fips": "24",
         "county_geoid": _county_geoid(properties.get(spec.county_field)) if spec.county_field else None,
-        "designated_on": _date_value(properties.get(spec.designated_field)) if spec.designated_field else None,
+        "designated_on": designated_on,
         "expires_on": _date_value(properties.get(spec.expires_field)) if spec.expires_field else None,
-        "attributes": {field: properties.get(field) for field in spec.attribute_fields},
+        "attributes": attributes,
         "reference_url": None,
     }
 
