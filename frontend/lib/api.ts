@@ -45,7 +45,7 @@ export interface ParcelProps {
 }
 
 export interface ParcelDetail extends ParcelProps {
-  parcel_id: number;
+  id: number;
   sales_count: number;
   sales: {
     deed_date: string | null;
