@@ -48,6 +48,19 @@ def test_cad_parser_accepts_real_export_headers():
     assert record["source_last_update"].isoformat() == "2025-01-02"
 
 
+@pytest.mark.parametrize(
+    ("website", "expected"),
+    [
+        ("www.highlandtown.com", "https://www.highlandtown.com"),
+        ("http://example.com", "http://example.com"),
+        ("contact@example.com", "contact@example.com"),
+    ],
+)
+def test_cad_parser_normalizes_bare_website_hosts(website, expected):
+    [record] = parse_cad_csv(f"Name,Website\nAssociation,{website}\n")
+    assert record["website"] == expected
+
+
 @pytest.mark.parametrize("content", ["<html><body>Export failed</body></html>", '"Name","Address"\n'])
 def test_cad_parser_rejects_invalid_or_empty_exports(content):
     with pytest.raises(RuntimeError, match="CAD export"):

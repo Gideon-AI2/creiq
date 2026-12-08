@@ -30,6 +30,7 @@ _FIELD_ALIASES = {
     "boundary_description": ("organizationboundary", "boundarydescription", "boundary"),
     "source_last_update": ("sourcelastupdate", "lastupdated", "lastupdate", "dateupdated", "updated"),
 }
+_BARE_WEBSITE = re.compile(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/\S*)?$")
 
 
 class _HiddenInputs(HTMLParser):
@@ -69,6 +70,14 @@ def _clean(value) -> str | None:
         return None
     result = str(value).strip()
     return result or None
+
+
+def _website(value: str | None) -> str | None:
+    if value is None or value.casefold().startswith(("http://", "https://")):
+        return value
+    if _BARE_WEBSITE.fullmatch(value):
+        return f"https://{value}"
+    return value
 
 
 def _normalize_header(value: str | None) -> str:
@@ -137,7 +146,7 @@ def _parse_rows(content: bytes | str) -> tuple[list[dict], int, int]:
             "city": _column(raw, "city"),
             "state": _column(raw, "state"),
             "zip": zip_code,
-            "website": _column(raw, "website"),
+            "website": _website(_column(raw, "website")),
             "council_districts": _districts(_column(raw, "council_districts")),
             "community_category": _column(raw, "community_category"),
             "community_subcategory": _column(raw, "community_subcategory"),
