@@ -1,0 +1,145 @@
+"use client";
+
+import type { Category, GeographyType } from "@/lib/api";
+import { formatCompact } from "@/lib/format";
+import { CHOROPLETH_COLORS, NO_DATA_COLOR, PARCEL_MIN_ZOOM } from "@/lib/mapLayers";
+
+export interface LayerState {
+  geographyType: string;
+  variable: string;
+  businesses: boolean;
+  group: string;
+  parcels: boolean;
+  tool: "radius" | "area";
+  radiusMiles: number;
+}
+
+export interface VariableOption {
+  key: string;
+  label: string;
+  unit: string;
+  source: string;
+}
+
+/** Variables offered for shading. Medians are published values; counts are per geography, not densities. */
+export const VARIABLES: VariableOption[] = [
+  { key: "median_household_income", label: "Median household income", unit: "usd", source: "ACS 5-year" },
+  { key: "population_total", label: "Total population", unit: "count", source: "ACS 5-year" },
+  { key: "median_home_value", label: "Median home value", unit: "usd", source: "ACS 5-year" },
+  { key: "median_gross_rent", label: "Median gross rent", unit: "usd", source: "ACS 5-year" },
+  { key: "median_age", label: "Median age", unit: "years", source: "ACS 5-year" },
+  { key: "jobs_total", label: "Jobs located in area (block groups only)", unit: "count", source: "LEHD LODES" },
+];
+
+const RADII = [0.5, 1, 3, 5];
+
+interface Props {
+  layers: LayerState;
+  onChange: (next: LayerState) => void;
+  types: GeographyType[];
+  groups: Category[];
+  colors: Record<string, string>;
+  breaks: number[];
+  variable: VariableOption | undefined;
+  parcelsVisible: boolean;
+}
+
+export function Controls({ layers, onChange, types, groups, colors, breaks, variable, parcelsVisible }: Props) {
+  const set = (patch: Partial<LayerState>) => onChange({ ...layers, ...patch });
+  const edges = variable ? breaks.map((b) => formatCompact(b, variable.unit)) : [];
+
+  return (
+    <>
+      <section>
+        <h2>Trade area</h2>
+        <div className="segmented" role="group" aria-label="Trade area tool">
+          <button type="button" aria-pressed={layers.tool === "radius"} onClick={() => set({ tool: "radius" })}>
+            Radius
+          </button>
+          <button type="button" aria-pressed={layers.tool === "area"} onClick={() => set({ tool: "area" })}>
+            Boundary
+          </button>
+        </div>
+        {layers.tool === "radius" ? (
+          <label>
+            Radius
+            <select value={layers.radiusMiles} onChange={(e) => set({ radiusMiles: Number(e.target.value) })}>
+              {RADII.map((r) => <option key={r} value={r}>{r} mi</option>)}
+            </select>
+          </label>
+        ) : null}
+        <p className="note">
+          {layers.tool === "radius"
+            ? "Click the map to analyze the area around a point."
+            : "Click a boundary on the map to analyze it."}
+        </p>
+      </section>
+
+      <section>
+        <h2>Boundaries</h2>
+        <label>
+          Geography
+          <select value={layers.geographyType} onChange={(e) => set({ geographyType: e.target.value })}>
+            {types.filter((t) => t.geographies > 0).map((t) => (
+              <option key={t.geography_type} value={t.geography_type}>{t.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Shade by
+          <select value={layers.variable} onChange={(e) => set({ variable: e.target.value })}>
+            <option value="">None</option>
+            {VARIABLES.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+          </select>
+        </label>
+        {variable && breaks.length > 0 && (
+          <div className="legend" aria-label="Map legend">
+            {CHOROPLETH_COLORS.slice(0, breaks.length + 1).map((color, i) => (
+              <span key={color}>
+                <i style={{ background: color }} />
+                {legendLabel(i, edges)}
+              </span>
+            ))}
+            <span><i style={{ background: NO_DATA_COLOR }} />No data</span>
+            <p className="muted">Source: {variable.source}. Classes are quantiles.</p>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2>Layers</h2>
+        <label className="check">
+          <input type="checkbox" checked={layers.businesses} onChange={(e) => set({ businesses: e.target.checked })} />
+          Businesses (OpenStreetMap)
+        </label>
+        <label>
+          Category
+          <select value={layers.group} disabled={!layers.businesses} onChange={(e) => set({ group: e.target.value })}>
+            <option value="">All categories</option>
+            {groups.map((g) => <option key={g.category_key} value={g.category_key}>{g.name}</option>)}
+          </select>
+        </label>
+        {layers.businesses && (
+          <div className="legend swatches">
+            {groups.map((g) => (
+              <span key={g.category_key}><i className="dot" style={{ background: colors[g.category_key] }} />{g.name}</span>
+            ))}
+          </div>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={layers.parcels} onChange={(e) => set({ parcels: e.target.checked })} />
+          Parcels
+        </label>
+        {layers.parcels && !parcelsVisible && (
+          <p className="note">Zoom in to level {PARCEL_MIN_ZOOM} to see parcels.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function legendLabel(index: number, edges: string[]): string {
+  if (index === 0) return `< ${edges[0]}`;
+  if (index === edges.length) return `\u2265 ${edges[index - 1]}`;
+  return `${edges[index - 1]} \u2013 ${edges[index]}`;
+}

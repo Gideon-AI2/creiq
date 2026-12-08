@@ -1,0 +1,107 @@
+# 06. Analytical Methodology & Formula Library
+
+Implemented formulas live in `backend/creiq/analytics/`. Every output of a formula marked
+**estimate** is labelled as an estimate in the API (`is_estimate`) and the interface.
+
+## Trade area
+
+### TA-1 Areal weight (estimate)
+For trade area \(T\) and block group \(b\):
+
+\[ w_b = \frac{\operatorname{area}(b \cap T)}{\operatorname{area}(b)} , \qquad w_b = 1 \text{ if } b \subseteq T \]
+
+Areas are geodesic (PostGIS `geography`). Total area is used, not land area.
+
+*Assumption*: people, households and jobs are spread evenly across each block group. This is wrong
+where a block group contains water, parks or industrial land, and the error grows as the trade
+area gets smaller relative to block groups.
+
+### TA-2 Apportioned count (estimate)
+For a count variable \(x\) (aggregation `sum`): \( \hat{X}_T = \sum_b w_b \, x_b \).
+Suppressed values are skipped. Published medians are never apportioned or averaged.
+
+### TA-3 Margin of error
+\( \mathrm{MOE}(\hat{X}_T) = \sqrt{\sum_b (w_b \, \mathrm{MOE}_b)^2} \), the Census Bureau's
+approximation for a sum of estimates, at the ACS 90% level.
+
+*Limitations*: assumes independent block-group errors and excludes the apportionment error of
+TA-1, so it understates true uncertainty. LODES publishes no margin of error, so job estimates
+have none.
+
+### TA-4 Derived ratios (estimate)
+| Metric | Formula |
+| --- | --- |
+| Mean household income | aggregate household income / households |
+| Owner-occupied share | owner-occupied / (owner-occupied + renter-occupied) |
+| Bachelor's or higher | (bachelor's + master's + professional + doctorate) / population 25+ |
+| Unemployment rate | unemployed / civilian labor force |
+| Jobs per resident | jobs located in area / population |
+
+A ratio is null when an input is missing or the denominator is zero. No margin of error is
+computed for ratios yet.
+
+### TA-5 Interpolated median household income (estimate)
+The 16 ACS B19001 income bins are apportioned with TA-2. With total \(N\), the median bin is the
+first whose cumulative count reaches \(N/2\); with lower edge \(L\), upper edge \(U\), count \(n\)
+and cumulative count below \(C\):
+
+\[ \text{median} = L + \frac{N/2 - C}{n} (U - L) \]
+
+Null when the median falls in the open-ended top bin ($200,000 or more).
+
+*Assumption*: incomes are uniform within a bin. Census uses Pareto interpolation for wide bins, so
+results differ slightly from published medians.
+
+### TA-6 Confidence level
+With coverage \(c\) = share of the trade area covered by loaded block groups, and \(p\) = share of
+estimated population coming from partially included block groups:
+
+| Level | Rule |
+| --- | --- |
+| low | \(c < 0.9\), or no population |
+| high | \(c \ge 0.99\) and \(p \le 0.25\) |
+| medium | \(p \le 0.6\) |
+| low | otherwise |
+
+The thresholds are judgment, not calibrated. Calibration against block-level decennial counts is
+on the roadmap.
+
+### Validation (Baltimore City, ACS 2020-2024)
+| Check | CREIQ | Published | Difference |
+| --- | --- | --- | --- |
+| County population, apportioned from 618 block groups | 573,243 | 573,243 | 0 |
+| County median household income, TA-5 | $62,112 | $62,177 | -0.1% |
+| County jobs, apportioned (LODES 2024) | 349,882 | 349,882 (sum of blocks) | 0 |
+
+These confirm the arithmetic and the loaders on an area where apportionment is trivial. They do
+not validate small trade areas.
+
+## Retail
+
+### RI-1 Category classification
+An OSM feature is classified by the first matching rule in `data/registry/business_categories.yaml`:
+exact `key=value` rules first, then `key=*` wildcards, over the keys `shop`, `amenity`, `leisure`,
+`tourism`. Features tagged `shop=vacant`, `shop=no` or `shop=yes` are excluded. Buildings are
+reduced to the mean of their node coordinates.
+
+*Limitations*: OSM is volunteer-maintained. Coverage varies by neighborhood and category, and
+closures lag. Counts are lower bounds and must not be read as complete inventories.
+
+## Property
+
+### PI-1 Zoning of a parcel
+The zoning districts that contain the parcel centroid. A parcel split by a district line reports
+only the district at its centroid.
+
+### Parcel summary in a trade area
+Parcels whose centroid is inside the area. Total assessed value is the sum of land and improvement
+assessments and is not market value.
+
+## Planned (not implemented)
+| Id | Formula | Needs |
+| --- | --- | --- |
+| CS-1 | Spending = sum over income bins of households times CEX mean spend | `cex_tables` |
+| RV-1 | Void = expected minus observed establishments per category | CS-1, benchmark markets |
+| SS-1 | Site score = weighted sum of normalized, visible components | Modules 2, 3, 6, 9 |
+| TA-7 | Drive-time trade areas | Routing engine |
+| TA-8 | Population-weighted apportionment using census blocks | Decennial block counts |
