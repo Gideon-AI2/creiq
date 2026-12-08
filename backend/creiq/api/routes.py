@@ -255,14 +255,14 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         key,
     ).fetchone()["count"]
     row["sales"] = conn.execute(
-        """
+        f"""
         SELECT s.deed_date, s.price, s.conveyance_type, s.is_arms_length, s.sale_number,
                CASE
-                   WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+                   WHEN {trade_area._REAL_DEED_CONDITION_SQL}
                    THEN deed.deed_parcel_count ELSE 1
                END AS deed_parcel_count,
                CASE
-                   WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+                   WHEN {trade_area._REAL_DEED_CONDITION_SQL}
                    THEN deed.deed_total_price ELSE s.price
                END AS deed_total_price
         FROM property.parcel_sale s
@@ -277,7 +277,7 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
                   AND d.deed_date IS NOT DISTINCT FROM s.deed_date
                 ORDER BY d.source_parcel_id, d.sale_number DESC NULLS LAST, d.parcel_sale_id DESC
             ) d
-        ) deed ON s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+        ) deed ON {trade_area._REAL_DEED_CONDITION_SQL}
         WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
         ORDER BY (s.deed_date > current_date) NULLS LAST, s.deed_date DESC NULLS LAST,
                  s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC

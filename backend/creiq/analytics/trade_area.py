@@ -176,16 +176,24 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
-_MARKET_SALES_SQL = """
+_REAL_DEED_CONDITION_SQL = (
+    "s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL "
+    "AND s.deed_liber !~ '99999$' AND s.deed_folio <> '9999'"
+)
+_REAL_DEED_KEY_SQL = (
+    f"CASE WHEN {_REAL_DEED_CONDITION_SQL} "
+    "THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text "
+    "ELSE 'row:' || s.parcel_sale_id::text END"
+)
+
+_MARKET_SALES_SQL = f"""
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
 s AS (
   SELECT DISTINCT ON (deed_key, s.source_parcel_id)
          s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length, s.deed_key
   FROM (
     SELECT s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length,
-           CASE WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
-                THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text
-                ELSE 'row:' || s.parcel_sale_id::text END AS deed_key
+           {_REAL_DEED_KEY_SQL} AS deed_key
     FROM property.parcel_sale s
     JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
     JOIN ta ON ST_Covers(ta.geom, p.centroid)

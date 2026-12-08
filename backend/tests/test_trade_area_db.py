@@ -147,7 +147,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
-        conn.execute(
+        parcel_id_2 = conn.execute(
             """
             INSERT INTO property.parcel (
                 jurisdiction_geoid, source_parcel_id, address, lot_area_sqm, geom, centroid, ingestion_run_id
@@ -157,9 +157,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                 ST_Multi(ST_MakeEnvelope(-76.6135, 39.294, -76.6125, 39.296, 4326)),
                 ST_SetSRID(ST_MakePoint(-76.613, 39.295), 4326), %s
             )
+            RETURNING parcel_id
             """,
             (run.ingestion_run_id,),
-        )
+        ).fetchone()["parcel_id"]
 
     with ingestion_run(
         conn, dataset_key="baltimore_sales_history", coverage_key="county:24510",
@@ -180,12 +181,16 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                  'ARMS LENGTH MULTIPLE', true, null, null, 'L1', 'F1', %s),
                 ('24510', 'sale-single', 'test-pin', 3, current_date - 10, 300000,
                  'ARMS LENGTH', true, null, null, 'L2', 'F2', %s),
+                ('24510', 'sale-placeholder-1', 'test-pin', 6, current_date - 5, 100000,
+                 'ARMS LENGTH', true, null, null, 'LTR99999', '9999', %s),
+                ('24510', 'sale-placeholder-2', 'test-pin-2', 2, current_date - 5, 200000,
+                 'ARMS LENGTH', true, null, null, 'LTR99999', '9999', %s),
                 ('24510', 'sale-future', 'test-pin', 5, current_date + 365, 999999,
                  'ARMS LENGTH', true, null, null, 'L3', 'F3', %s),
                 ('24510', 'sale-old', 'test-pin', 4, current_date - 1500, 400000,
                  'ARMS LENGTH', true, null, null, null, null, %s)
             """,
-            (run.ingestion_run_id,) * 6,
+            (run.ingestion_run_id,) * 8,
         )
 
     with ingestion_run(
@@ -216,11 +221,11 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     summary = trade_area.summarize(conn, area)
     sales = summary["market_activity"]["sales"]
     assert sales["coverage_ratio"] == pytest.approx(1.0, abs=1e-6)
-    assert sales["summary"]["arms_length_sales"] == 2
-    assert sales["summary"]["median_price"] == pytest.approx(275000)
-    assert sales["summary"]["total_volume"] == pytest.approx(550000)
-    assert sales["summary"]["all_transfers"] == 2
-    assert sales["summary"]["parcel_transfers"] == 3
+    assert sales["summary"]["arms_length_sales"] == 4
+    assert sales["summary"]["median_price"] == pytest.approx(225000)
+    assert sales["summary"]["total_volume"] == pytest.approx(850000)
+    assert sales["summary"]["all_transfers"] == 4
+    assert sales["summary"]["parcel_transfers"] == 5
 
     permits = summary["market_activity"]["permits"]
     assert permits["coverage_ratio"] == pytest.approx(1.0, abs=1e-6)
@@ -236,7 +241,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert by_case_type["Plumbing"]["declared_cost"] is None
 
     detail = parcel_detail(conn, parcel_id)
-    assert detail["sales_count"] == 5
+    assert detail["sales_count"] == 6
     assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
     assert "grantee" not in detail
@@ -245,6 +250,13 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     multi_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 1)
     assert multi_sale["deed_parcel_count"] == 2
     assert multi_sale["deed_total_price"] == pytest.approx(250000)
+    placeholder_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 6)
+    assert placeholder_sale["deed_parcel_count"] == 1
+    assert placeholder_sale["deed_total_price"] == pytest.approx(100000)
+    detail_2 = parcel_detail(conn, parcel_id_2)
+    placeholder_sale_2 = next(sale for sale in detail_2["sales"] if sale["sale_number"] == 2)
+    assert placeholder_sale_2["deed_parcel_count"] == 1
+    assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)
     old_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 4)
     assert old_sale["deed_parcel_count"] == 1
     assert old_sale["deed_total_price"] == pytest.approx(400000)
