@@ -216,3 +216,13 @@ class DealInputs(InputModel):
     nmtc: NMTC = Field(description="New Markets Tax Credit assumptions.")
     guidance: Guidance = Field(description="Cost guidance and floor assumptions.")
     budget: list[BudgetLine] = Field(description="Detailed development budget.")
+
+    @model_validator(mode="after")
+    def validate_budget_bases(self):
+        loan_based_bases = {"pct_loan", "loan_origination", "recordation_dot", "construction_interest"}
+        for line in self.budget:
+            if line.basis in loan_based_bases and line.category != "financing":
+                raise ValueError(f"budget line {line.wbs}: {line.basis} requires category financing")
+            if line.basis == "construction_interest" and line.timing != "I":
+                raise ValueError(f"budget line {line.wbs}: construction_interest requires timing I")
+        return self
