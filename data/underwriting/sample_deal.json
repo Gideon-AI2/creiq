@@ -207,7 +207,7 @@
     {"wbs": "5.4", "name": "Construction debt service reserve", "category": "financing", "timing": "C", "basis": "pct_loan", "rate": 0.004},
     {"wbs": "5.5", "name": "Deed of trust recordation", "category": "financing", "timing": "C", "basis": "recordation_dot"},
     {"wbs": "5.6", "name": "Construction-period interest", "category": "financing", "timing": "I", "basis": "construction_interest"},
-    {"wbs": "5.7", "name": "Predevelopment loan interest", "category": "financing", "timing": "I", "basis": "predevelopment_loan", "qty": 100000, "rate": 0.08},
+    {"wbs": "5.7", "name": "Predevelopment loan interest", "category": "financing", "timing": "C", "basis": "predevelopment_loan", "qty": 100000, "rate": 0.08},
     {"wbs": "6.1", "name": "Hard-cost contingency", "category": "contingency", "timing": "S", "basis": "pct_hard", "rate": 0.05},
     {"wbs": "6.2", "name": "Soft-cost contingency", "category": "contingency", "timing": "L", "basis": "pct_soft", "rate": 0.05},
     {"wbs": "7.1", "name": "Developer fee", "category": "developer_fee", "timing": "L", "basis": "pct_hard_soft_ffe", "rate": 0.04}
