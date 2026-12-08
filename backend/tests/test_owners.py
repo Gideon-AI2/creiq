@@ -85,6 +85,33 @@ def test_parcel_row_excludes_personal_care_of_line_from_entity_name():
     assert row["owner_entity_name"] == "ABC LLC"
 
 
+@pytest.mark.parametrize(
+    ("owner_lines", "expected"),
+    [
+        (
+            ["DR LOGAN KEARSE TRUSTEE", "CORNER STONE BAPTIST CHURCH OF CHRIST INC"],
+            "CORNER STONE BAPTIST CHURCH OF CHRIST INC",
+        ),
+        (["ABC LLC", "JOHN SMITH TRUSTEE"], "ABC LLC"),
+        (["FOUNTAIN BAPTIST CHURCH TRUSTEES INC"], "FOUNTAIN BAPTIST CHURCH TRUSTEES INC"),
+        (
+            ["ARMISTEAD GARDENS CHURCH OF GOD, TRUSTEES"],
+            "ARMISTEAD GARDENS CHURCH OF GOD, TRUSTEES",
+        ),
+        (["JOHN SMITH TRUSTEE"], None),
+    ],
+)
+def test_parcel_row_filters_trust_lines_from_entity_candidate(owner_lines, expected):
+    props = {"PIN": "123"}
+    for index, line in enumerate(owner_lines, start=1):
+        props[f"OWNER_{index}"] = line
+
+    row = baltimore_city.parcel_row(props)
+
+    assert row["owner_name"] == " ".join(owner_lines)
+    assert row["owner_entity_name"] == expected
+
+
 def test_parcel_row_excludes_attention_line_from_entity_name():
     row = baltimore_city.parcel_row({
         "PIN": "123",

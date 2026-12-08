@@ -71,6 +71,8 @@ def parcel_row(props: dict) -> dict | None:
     for line in owner_lines:
         if _OWNER_CARE_OF_LINE.match(line):
             break
+        if classify_owner(line) == "trust":
+            continue
         entity_lines.append(line)
     entity_candidate = " ".join(entity_lines) or None
     owner_entity_name = (
