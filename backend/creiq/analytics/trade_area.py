@@ -268,6 +268,14 @@ def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, f
     return ratios
 
 
+def _joint_coverage(history_coverage: float | None, parcel_coverage: float | None) -> float | None:
+    if history_coverage == 0 or parcel_coverage == 0:
+        return 0.0
+    if history_coverage is None or parcel_coverage is None:
+        return None
+    return min(history_coverage, parcel_coverage)
+
+
 _SOURCES_SQL = """
 SELECT dataset_key, dataset_name, source_name, publisher, access_class, license_name, license_verified,
        quality_status, vintage, effective_date, ingested_at, geographic_coverage
@@ -332,8 +340,8 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
     data_coverage = dataset_coverage(conn, area_geojson)
     establishment_coverage = data_coverage["business.establishment"]
     parcel_coverage = data_coverage["property.parcel"]
-    sales_coverage = data_coverage["property.parcel_sale"]
-    permits_coverage = data_coverage["property.permit"]
+    sales_coverage = _joint_coverage(data_coverage["property.parcel_sale"], parcel_coverage)
+    permits_coverage = _joint_coverage(data_coverage["property.permit"], parcel_coverage)
 
     # No rows found where nothing is loaded means "unknown", not zero.
     parcels = None

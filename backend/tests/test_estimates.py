@@ -3,7 +3,7 @@ import math
 import pytest
 
 from creiq.analytics.estimates import apportioned_moe, confidence_level, median_from_bins, ratio
-from creiq.analytics.trade_area import apportion, derived_metrics
+from creiq.analytics.trade_area import _joint_coverage, apportion, derived_metrics
 
 EDGES = [(0, 10), (10, 20), (20, None)]
 
@@ -32,6 +32,20 @@ def test_ratio_guards_missing_and_zero_denominators():
     assert ratio(1, 4) == 0.25
     assert ratio(1, 0) is None
     assert ratio(None, 4) is None
+
+
+@pytest.mark.parametrize(
+    ("history_coverage", "parcel_coverage", "expected"),
+    [
+        (1, 1, 1),
+        (1, 0, 0.0),
+        (1, None, None),
+        (0, None, 0.0),
+        (0.4, 0.9, 0.4),
+    ],
+)
+def test_joint_coverage(history_coverage, parcel_coverage, expected):
+    assert _joint_coverage(history_coverage, parcel_coverage) == expected
 
 
 @pytest.mark.parametrize(
