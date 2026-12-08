@@ -5,7 +5,7 @@ import json
 import typer
 
 from creiq.db import connect
-from creiq.ingest import acs, lodes, osm, tiger
+from creiq.ingest import acs, bls_economy, community_associations, designated_areas, lodes, osm, tiger
 from creiq.ingest.jurisdictions import baltimore_city, baltimore_dhcd
 from creiq.ingest.registry import render_markdown, sync_registry
 
@@ -103,6 +103,35 @@ def baltimore_permits_cmd(
         _report("permits", baltimore_dhcd.ingest_permits(conn, limit=limit))
 
 
+@app.command("md-incentive-zones")
+def md_incentive_zones_cmd() -> None:
+    """Load Maryland Opportunity Zones, Enterprise Zones and other incentive areas."""
+    with connect() as conn:
+        _report("md-incentive-zones", designated_areas.ingest_md_incentive_zones(conn))
+
+
+@app.command("baltimore-chap")
+def baltimore_chap_cmd() -> None:
+    """Load Baltimore City CHAP historic districts."""
+    with connect() as conn:
+        _report("chap", designated_areas.ingest_chap(conn))
+
+
+@app.command("baltimore-associations")
+def baltimore_associations_cmd() -> None:
+    """Load Baltimore City community associations."""
+    with connect() as conn:
+        _report("associations", community_associations.ingest_associations(conn))
+
+
+@app.command("bls-economy")
+def bls_economy_cmd(county: str = County, refresh: bool = Refresh) -> None:
+    """Load the latest available BLS QCEW and LAUS data for a county."""
+    with connect() as conn:
+        for dataset, result in bls_economy.ingest_economy(conn, county, refresh=refresh).items():
+            _report(dataset, result)
+
+
 @app.command("baltimore-city")
 def baltimore_city_cmd(
     refresh: bool = Refresh,
@@ -122,6 +151,11 @@ def baltimore_city_cmd(
         _report("parcels", baltimore_city.ingest_parcels(conn, limit=parcel_limit))
         _report("sales", baltimore_dhcd.ingest_sales(conn, limit=parcel_limit))
         _report("permits", baltimore_dhcd.ingest_permits(conn, limit=parcel_limit))
+        _report("md-incentive-zones", designated_areas.ingest_md_incentive_zones(conn))
+        _report("chap", designated_areas.ingest_chap(conn))
+        _report("associations", community_associations.ingest_associations(conn))
+        for dataset, result in bls_economy.ingest_economy(conn, county, refresh=refresh).items():
+            _report(dataset, result)
         conn.execute("ANALYZE")
 
 
