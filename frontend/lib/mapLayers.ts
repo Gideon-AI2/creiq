@@ -3,6 +3,16 @@ import type { ExpressionSpecification, Map as MapLibreMap } from "maplibre-gl";
 export const CHOROPLETH_COLORS = ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"];
 export const NO_DATA_COLOR = "#d9d9d9";
 export const PARCEL_MIN_ZOOM = 15;
+export const DESIGNATED_AREA_COLORS: Record<string, string> = {
+  md_opportunity_zone_2: "#d1495b",
+  md_opportunity_zone_1: "#0077b6",
+  md_enterprise_zone: "#6a4c93",
+  md_enterprise_zone_focus_area: "#f08c00",
+  md_sustainable_community: "#2a9d8f",
+  md_brni_area: "#84a98c",
+  md_arts_entertainment_district: "#d63384",
+  baltimore_chap_historic_district: "#9c6644",
+};
 
 const GROUP_PALETTE = [
   "#e4572e", "#2e86ab", "#7b2d8e", "#d98e04", "#1b998b", "#8d6a4f",
@@ -28,7 +38,7 @@ const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 /** Adds every CREIQ source and layer once; data is filled in by the workspace. */
 export function addLayers(map: MapLibreMap, colors: Record<string, string>): void {
-  for (const id of ["boundaries", "parcels", "establishments", "trade-area"]) {
+  for (const id of ["boundaries", "parcels", "establishments", "trade-area", "designated-areas"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addLayer({
@@ -53,6 +63,21 @@ export function addLayers(map: MapLibreMap, colors: Record<string, string>): voi
       "fill-opacity": 0.45,
       "fill-outline-color": "#6b4f1d",
     },
+  });
+  map.addLayer({
+    id: "designated-areas-fill",
+    type: "fill",
+    source: "designated-areas",
+    paint: {
+      "fill-color": designatedAreaColorMatch(),
+      "fill-opacity": 0.08,
+    },
+  });
+  map.addLayer({
+    id: "designated-areas-line",
+    type: "line",
+    source: "designated-areas",
+    paint: { "line-color": designatedAreaColorMatch(), "line-width": 1.5, "line-opacity": 0.9 },
   });
   map.addLayer({
     id: "trade-area-fill",
@@ -80,4 +105,11 @@ export function addLayers(map: MapLibreMap, colors: Record<string, string>): voi
       "circle-stroke-width": 0.8,
     },
   });
+}
+
+function designatedAreaColorMatch(): ExpressionSpecification {
+  const match: unknown[] = ["match", ["get", "program"]];
+  Object.entries(DESIGNATED_AREA_COLORS).forEach(([program, color]) => match.push(program, color));
+  match.push("#7b2d8e");
+  return match as ExpressionSpecification;
 }

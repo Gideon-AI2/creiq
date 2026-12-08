@@ -1,6 +1,9 @@
 "use client";
 
-import type { TradeAreaSummary } from "@/lib/api";
+import { useEffect, useState } from "react";
+
+import type { CountyEconomy, TradeAreaSummary } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatValue, METERS_PER_MILE, SQM_PER_SQMI } from "@/lib/format";
 
 const HEADLINE = ["population_total", "households_total", "housing_units_total", "jobs_total"];
@@ -20,6 +23,8 @@ const CONFIDENCE_TEXT = {
   low: "Most of the estimate depends on splitting block groups by land share, or data does not cover the area.",
 };
 
+const OPPORTUNITY_ZONE_PROGRAMS = new Set(["md_opportunity_zone_1", "md_opportunity_zone_2"]);
+
 function title(summary: TradeAreaSummary): string {
   const d = summary.definition;
   if (d.type === "radius" && d.radius_m) return `${(d.radius_m / METERS_PER_MILE).toFixed(1)}-mile radius`;
@@ -28,10 +33,37 @@ function title(summary: TradeAreaSummary): string {
 }
 
 export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary; onClose: () => void }) {
+  const [economy, setEconomy] = useState<CountyEconomy | null>(null);
   const byKey = new Map(summary.estimates.map((e) => [e.variable_key, e]));
   const { confidence, parcels, establishments } = summary;
   const { market_activity: marketActivity } = summary;
   const noData = summary.estimates.length === 0;
+  const designationsByProgram = new Map<string, typeof summary.designations>();
+  summary.designations.forEach((designation) => {
+    const group = designationsByProgram.get(designation.program) ?? [];
+    group.push(designation);
+    designationsByProgram.set(designation.program, group);
+  });
+  const designationGroups = [...designationsByProgram.values()]
+    .sort((a, b) => a[0].program_label.localeCompare(b[0].program_label));
+
+  useEffect(() => {
+    let stale = false;
+    setEconomy(null);
+    if (!summary.county_geoid) return () => {
+      stale = true;
+    };
+    api.economy(summary.county_geoid)
+      .then((data) => {
+        if (!stale) setEconomy(data);
+      })
+      .catch(() => {
+        if (!stale) setEconomy(null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [summary.county_geoid]);
 
   return (
     <aside className="panel results" aria-label="Trade area results">
@@ -115,6 +147,115 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
             <tr><th scope="row">Median year built</th><td>{parcels.summary.median_year_built ?? "n/a"}</td></tr>
           </tbody>
         </table>
+      )}
+
+      <h3>Designations</h3>
+      {summary.designations.length === 0 ? (
+        <p className="muted">No designated areas overlap this area.</p>
+      ) : (
+        <div className="designation-groups">
+          {designationGroups.map((group) => {
+            const [first] = group;
+            if (OPPORTUNITY_ZONE_PROGRAMS.has(first.program)) {
+              const share = group.reduce(
+                (total, designation) => total + Number(designation.share_of_area),
+                0,
+              );
+              return (
+                <div className="designation-group" key={first.program}>
+                  <h4>{first.program_label}</h4>
+                  <p>
+                    {group.length} {group.length === 1 ? "tract" : "tracts"}, {formatValue(share, "percent")} of area
+                  </p>
+                </div>
+            );
+            }
+            return (
+              <div className="designation-group" key={first.program}>
+                <h4>{first.program_label}</h4>
+                <ul>
+                  {group.map((designation) => (
+                    <li key={`${designation.program}-${designation.name}`}>
+                      <span className="designation-name">{designation.name}</span>
+                      <span className="designation-share">
+                        {formatValue(designation.share_of_area, "percent")} of area
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {economy && (
+        <section className="economy-card">
+          <h3>County economy ({economy.county_name}, BLS)</h3>
+          {economy.qcew && (
+            <>
+              <p className="muted">QCEW {economy.qcew.year} Q{economy.qcew.qtr}</p>
+              <table>
+                <tbody>
+                  <tr>
+                    <th scope="row">Month 3 employment</th>
+                    <td>{formatValue(economy.qcew.month3_emplvl, "count")}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Establishments</th>
+                    <td>{formatValue(economy.qcew.establishments, "count")}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Average weekly wage</th>
+                    <td>{formatValue(economy.qcew.avg_wkly_wage, "usd")}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Employment change, year over year</th>
+                    <td>
+                      {economy.qcew.oty_month3_emplvl_pct_chg === null
+                        ? "n/a"
+                        : formatValue(economy.qcew.oty_month3_emplvl_pct_chg / 100, "percent")}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <h4>Top private industries</h4>
+              <table className="economy-industry-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Industry</th>
+                    <th scope="col">Month-3 employment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {economy.top_industries.map((industry) => {
+                    const industryTitle = industry.title?.replace(/^NAICS\s+[\d-]+\s*/, "").trim();
+                    return (
+                      <tr key={industry.industry_code}>
+                        <td>{industryTitle || industry.industry_code}</td>
+                        <td>{formatValue(industry.month3_emplvl, "count")}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </>
+          )}
+          <h4>Unemployment rate (LAUS)</h4>
+          <table>
+            <thead><tr><th scope="col">Month</th><th scope="col">Rate</th></tr></thead>
+            <tbody>
+              {economy.laus.filter((row) => row.measure === "unemployment_rate").map((row) => (
+                <tr key={`${row.year}-${row.month}`}>
+                  <td>{row.year}-{String(row.month).padStart(2, "0")}</td>
+                  <td>
+                    {row.value === null ? "n/a" : `${row.value.toFixed(1)}%${row.preliminary ? " (preliminary)" : ""}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
 
       <h3>Market activity (last 3 years)</h3>

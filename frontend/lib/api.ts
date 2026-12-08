@@ -44,8 +44,23 @@ export interface ParcelProps {
   lot_area_sqm: number;
 }
 
+export interface DesignatedAreaProps {
+  program: string;
+  program_label: string;
+  name: string;
+  expires_on: string | null;
+}
+
+export interface CommunityAssociation {
+  name: string;
+  community_category: string | null;
+  website: string | null;
+}
+
 export interface ParcelDetail extends ParcelProps {
   id: number;
+  designations: { program: string; program_label: string; name: string; expires_on: string | null }[];
+  community_associations: CommunityAssociation[];
   history_loaded: {
     sales: boolean;
     permits: boolean;
@@ -127,6 +142,7 @@ export interface SourceStatus {
 export interface TradeAreaSummary {
   definition: { type: "radius" | "polygon" | "geography"; name?: string; radius_m?: number; geography_type?: string };
   area: { geometry: Polygon | MultiPolygon; area_sqm: number };
+  county_geoid: string | null;
   is_estimate: true;
   method: string;
   methodology_ref: string;
@@ -155,6 +171,12 @@ export interface TradeAreaSummary {
       median_year_built: number | null;
     } | null;
   };
+  designations: {
+    program: string;
+    program_label: string;
+    name: string;
+    share_of_area: number;
+  }[];
   market_activity: {
     window_months: 36;
     since: string;
@@ -179,6 +201,27 @@ export interface TradeAreaSummary {
     };
   };
   sources: SourceStatus[];
+}
+
+export interface CountyEconomy {
+  county_geoid: string;
+  county_name: string;
+  qcew: {
+    year: number;
+    qtr: number;
+    establishments: number | null;
+    month3_emplvl: number | null;
+    avg_wkly_wage: number | null;
+    oty_month3_emplvl_pct_chg: number | null;
+  } | null;
+  top_industries: {
+    industry_code: string;
+    title: string | null;
+    month3_emplvl: number | null;
+    avg_wkly_wage: number | null;
+    lq_month3_emplvl: number | null;
+  }[];
+  laus: { year: number; month: number; measure: string; value: number | null; preliminary: boolean }[];
 }
 
 export interface SearchResults {
@@ -213,6 +256,16 @@ export const api = {
     ),
   establishments: (bbox: number[]) =>
     request<Collection<Point, EstablishmentProps>>(`/api/v1/establishments?bbox=${bbox.join(",")}`),
+  designatedAreas: (bbox: number[], program: string | undefined, signal: AbortSignal) =>
+    request<Collection<MultiPolygon, DesignatedAreaProps>>(
+      `/api/v1/designated-areas?${query({ bbox: bbox.join(","), program })}`,
+      { signal },
+    ),
+  communityAssociations: (q?: string, district?: number) =>
+    request<CommunityAssociation[]>(
+      `/api/v1/community-associations?${query({ q, district: district?.toString() })}`,
+    ),
+  economy: (countyGeoid: string) => request<CountyEconomy>(`/api/v1/economy/${countyGeoid}`),
   parcels: (bbox: number[], signal: AbortSignal) =>
     request<Collection<MultiPolygon, ParcelProps>>(`/api/v1/parcels?bbox=${bbox.join(",")}`, { signal }),
   parcel: (id: number) => request<ParcelDetail>(`/api/v1/parcels/${id}`),

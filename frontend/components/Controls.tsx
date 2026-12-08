@@ -2,7 +2,12 @@
 
 import type { Category, GeographyType } from "@/lib/api";
 import { formatCompact } from "@/lib/format";
-import { CHOROPLETH_COLORS, NO_DATA_COLOR, PARCEL_MIN_ZOOM } from "@/lib/mapLayers";
+import {
+  CHOROPLETH_COLORS,
+  DESIGNATED_AREA_COLORS,
+  NO_DATA_COLOR,
+  PARCEL_MIN_ZOOM,
+} from "@/lib/mapLayers";
 
 export interface LayerState {
   geographyType: string;
@@ -10,6 +15,8 @@ export interface LayerState {
   businesses: boolean;
   group: string;
   parcels: boolean;
+  designatedAreas: boolean;
+  designatedAreaProgram: string;
   tool: "radius" | "area";
   radiusMiles: number;
 }
@@ -32,6 +39,17 @@ export const VARIABLES: VariableOption[] = [
 ];
 
 const RADII = [0.5, 1, 3, 5];
+const DESIGNATED_AREA_PROGRAMS = [
+  ["", "All programs"],
+  ["md_opportunity_zone_2", "Opportunity Zone 2.0 (designated 2026)"],
+  ["md_opportunity_zone_1", "Opportunity Zone 1.0"],
+  ["md_enterprise_zone", "Enterprise Zone"],
+  ["md_enterprise_zone_focus_area", "Enterprise Zone Focus Area"],
+  ["md_sustainable_community", "Sustainable Community"],
+  ["md_brni_area", "BRNI area"],
+  ["md_arts_entertainment_district", "Arts & Entertainment District"],
+  ["baltimore_chap_historic_district", "CHAP historic district"],
+] as const;
 
 interface Props {
   layers: LayerState;
@@ -132,6 +150,40 @@ export function Controls({ layers, onChange, types, groups, colors, breaks, vari
         </label>
         {layers.parcels && !parcelsVisible && (
           <p className="note">Zoom in to level {PARCEL_MIN_ZOOM} to see parcels.</p>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={layers.designatedAreas}
+            onChange={(e) => set({ designatedAreas: e.target.checked })}
+          />
+          Incentive &amp; historic areas
+        </label>
+        <label>
+          Program
+          <select
+            value={layers.designatedAreaProgram}
+            disabled={!layers.designatedAreas}
+            onChange={(e) => set({ designatedAreaProgram: e.target.value })}
+          >
+            {DESIGNATED_AREA_PROGRAMS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        {layers.designatedAreas && (
+          <div className="legend designated-area-legend" aria-label="Designated area program legend">
+            {DESIGNATED_AREA_PROGRAMS.filter(([key]) => key).map(([key, label]) => (
+              <span key={key}>
+                <i
+                  className="designated-area-swatch"
+                  style={{
+                    backgroundColor: DESIGNATED_AREA_COLORS[key],
+                    borderColor: DESIGNATED_AREA_COLORS[key],
+                  }}
+                />
+                {label}
+              </span>
+            ))}
+          </div>
         )}
       </section>
     </>
