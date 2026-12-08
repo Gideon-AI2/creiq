@@ -339,17 +339,17 @@ def _debt(inputs: DealInputs, cfbds_y2: float, stabilized_value: float, construc
     begin = 0.0
     for year in range(1, 13):
         loan_year = year - 1
-        amort_years = max(0, loan_year - terms.io_years)
-        end = remaining_balance(loan, rate / 12, monthly_payment, amort_years * 12)
+        amort_months = min(max(0, loan_year - terms.io_years) * 12, terms.amort_years * 12)
+        end = max(0.0, remaining_balance(loan, rate / 12, monthly_payment, amort_months))
         debt_service = (
             0.0
-            if loan_year < 1
+            if begin == 0.0 or loan_year < 1
             else loan * rate
             if loan_year <= terms.io_years
             else monthly_payment * 12
         )
-        principal = begin - end if loan_year >= 1 else 0.0
-        interest = debt_service - principal if loan_year >= 1 else 0.0
+        principal = max(0.0, begin - end) if loan_year >= 1 else 0.0
+        interest = max(0.0, debt_service - principal) if loan_year >= 1 else 0.0
         schedule.append(
             {
                 "year": year,

@@ -230,6 +230,24 @@ def test_negative_permanent_loan_cashflow_is_floored_at_zero():
     assert all(row["principal"] >= 0 for row in debt["schedule"])
 
 
+def test_permanent_loan_schedule_stops_after_amortization():
+    input_data = _inputs().model_dump(mode="json")
+    input_data["timing"]["sale_year"] = 5
+    input_data["permanent_loan"]["amort_years"] = 2
+    inputs = DealInputs.model_validate(input_data)
+    debt = _debt(inputs, 5000000, 50000000, 30000000)
+    schedule = debt["schedule"]
+
+    assert all(row["end"] >= 0 for row in schedule)
+    payoff_year = next(row["year"] for row in schedule if row["begin"] > 0 and row["end"] == 0)
+    assert payoff_year == 4
+    after_payoff = [row for row in schedule if row["year"] > payoff_year]
+    assert all(row["debt_service"] == 0 for row in after_payoff)
+    assert all(row["interest"] == 0 for row in after_payoff)
+    assert all(row["principal"] == 0 for row in after_payoff)
+    assert all(row["end"] == 0 for row in after_payoff)
+
+
 def test_underwriting_template_run_and_http_validation():
     from fastapi.testclient import TestClient
 
