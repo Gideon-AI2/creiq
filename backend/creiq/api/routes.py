@@ -269,8 +269,13 @@ def economy(conn: Conn, county_geoid: Annotated[str, PathParam(pattern=r"^\d{5}$
     if latest:
         qcew = conn.execute(
             """
-            SELECT year, qtr, establishments, month3_emplvl, avg_wkly_wage,
-                   oty_month3_emplvl_pct_chg::double precision AS oty_month3_emplvl_pct_chg
+            SELECT year, qtr,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE establishments END AS establishments,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE month3_emplvl END AS month3_emplvl,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE avg_wkly_wage END AS avg_wkly_wage,
+                   CASE WHEN disclosure_code = 'N' THEN NULL
+                        ELSE oty_month3_emplvl_pct_chg::double precision
+                   END AS oty_month3_emplvl_pct_chg
             FROM econ.qcew
             WHERE area_fips = %s AND year = %s AND qtr = %s
               AND own_code = '0' AND industry_code = '10' AND size_code = '0'
@@ -287,6 +292,7 @@ def economy(conn: Conn, county_geoid: Annotated[str, PathParam(pattern=r"^\d{5}$
             WHERE q.area_fips = %s AND q.year = %s AND q.qtr = %s
               AND q.own_code = '5' AND q.agglvl_code = '74' AND q.size_code = '0'
               AND q.industry_code <> '10'
+              AND q.disclosure_code IS DISTINCT FROM 'N'
             ORDER BY q.month3_emplvl DESC NULLS LAST, q.industry_code
             LIMIT 10
             """,

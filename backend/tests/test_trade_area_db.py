@@ -458,3 +458,33 @@ def test_economy_api_returns_numeric_values(conn):
     assert isinstance(result["top_industries"][0]["lq_month3_emplvl"], float)
     unemployment_rate = next(row for row in result["laus"] if row["measure"] == "unemployment_rate")
     assert isinstance(unemployment_rate["value"], float)
+
+
+def test_economy_api_hides_suppressed_qcew_values(conn):
+    with ingestion_run(
+        conn, dataset_key="bls_qcew", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2026Q3", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO econ.qcew (
+                area_fips, year, qtr, own_code, industry_code, agglvl_code, size_code, disclosure_code,
+                establishments, month3_emplvl, avg_wkly_wage, lq_month3_emplvl,
+                oty_month3_emplvl_pct_chg, ingestion_run_id
+            )
+            VALUES
+                ('24510', 2026, 3, '0', '10', '70', '0', 'N', 0, 0, 0, NULL, NULL, %s),
+                ('24510', 2026, 3, '5', '62', '74', '0', 'N', 0, 0, 0, NULL, NULL, %s),
+                ('24510', 2026, 3, '5', '54', '74', '0', NULL, 10, 50, 1200, 1.25, 2.0, %s)
+            """,
+            (run.ingestion_run_id,) * 3,
+        )
+    conn.commit()
+
+    result = county_economy(conn, "24510")
+
+    assert result["qcew"]["establishments"] is None
+    assert result["qcew"]["month3_emplvl"] is None
+    assert result["qcew"]["avg_wkly_wage"] is None
+    assert result["qcew"]["oty_month3_emplvl_pct_chg"] is None
+    assert [industry["industry_code"] for industry in result["top_industries"]] == ["54"]
