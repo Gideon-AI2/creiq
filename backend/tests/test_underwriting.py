@@ -1,0 +1,253 @@
+import json
+import os
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from creiq.underwriting.engine import run
+from creiq.underwriting.finance import edate, pmt, remaining_balance, xirr
+from creiq.underwriting.inputs import DealInputs, Timing
+
+
+def _inputs(nmtc_enabled: bool = False) -> DealInputs:
+    return DealInputs.model_validate(
+        {
+            "name": "Generic Mixed-Use Test Deal",
+            "address": None,
+            "parcel_id": None,
+            "program": {"gsf": 120000, "covered_parking_sf": 5000},
+            "timing": {"start_date": "2025-01-31", "construction_months": 12, "sale_year": 4},
+            "unit_mix": [
+                {"name": "One Bedroom", "bed_type": "1-BR", "beds_per_unit": 1, "units": 80,
+                 "nsf_per_unit": 700, "monthly_rent": 1800},
+            ],
+            "retail_bays": [
+                {"suite": f"R-{number}", "tenant": f"Tenant {number}", "sf": 2000, "rent_psf": 35,
+                 "term_years": 10, "escalation": 0.03, "ti_psf": 45, "lc_rate": 0.02}
+                for number in range(1, 5)
+            ],
+            "parking": [
+                {"name": "Hourly", "spaces": 15, "rate": 10, "basis": "hourly", "paid_hours_per_day": 9,
+                 "periods_per_year": 365, "vacancy_year1": 0.25, "vacancy_stabilized": 0.1},
+                {"name": "Monthly", "spaces": 15, "rate": 150, "basis": "monthly",
+                 "periods_per_year": 12, "vacancy_year1": 0, "vacancy_stabilized": 0},
+            ],
+            "revenue": {
+                "income_escalation": 0.03, "res_vacancy_year1": 0.07, "res_vacancy_stabilized": 0.03,
+                "res_collection_loss": 0.005, "retail_vacancy_year1": 0.5, "retail_vacancy_stabilized": 0.05,
+                "other_income_per_unit": 240,
+            },
+            "opex": {
+                "expense_escalation": 0.02, "payroll_per_unit": 1350, "repairs_per_unit": 300,
+                "turnover_per_unit": 350, "contract_services_per_unit": 400, "utilities_per_unit": 850,
+                "ga_per_unit": 300, "insurance_res_per_unit": 650, "insurance_retail_psf": 0.75,
+                "retail_cam_psf": 2.5, "marketing_initial": 30000, "marketing_after": 10000,
+                "marketing_stepdown_year": 3, "management_fee_pct": 0.03,
+                "management_fee_recovery_share": 1, "parking_opex_pct": 0.1, "parking_tax_pct": 0.2,
+                "reserves_per_unit": 300,
+            },
+            "taxes": {
+                "city_rate": 0.02248, "state_rate": 0.00112, "assessment_ratio_of_tdc": 0.75,
+                "predevelopment_assessed_value": 2000000, "abatement_pct": 0.7, "abatement_years": 10,
+            },
+            "acquisition": {
+                "land_price": 4500000, "state_transfer_rate": 0.005, "city_transfer_rate": 0.015,
+                "recordation_rate": 0.01, "yield_surcharge_transfer": 0.4,
+                "yield_surcharge_recordation": 0.15, "yield_threshold": 1000000,
+                "buyer_share_taxes": 0.5, "brokerage_pct": 0.045, "buyer_share_brokerage": 0.25,
+            },
+            "construction_loan": {
+                "ltc": 0.65, "index_rate": 0.0392, "spread": 0.0325,
+                "origination_fee": 0.01, "avg_outstanding": 0.35,
+            },
+            "permanent_loan": {
+                "index_rate": 0.0485, "spread": 0.0175, "amort_years": 30, "io_years": 1,
+                "max_ltv": 0.65, "min_dscr": 1.25, "min_debt_yield": 0.08, "cost_pct": 0.01,
+            },
+            "valuation": {
+                "stabilized_cap": 0.06, "exit_cap": 0.0625, "cost_of_sale": 0.03,
+                "credit_discount_rate": 0.07, "target_profit_on_cost": 0.15,
+            },
+            "nmtc": {
+                "enabled": nmtc_enabled, "qei": 4500000, "rates": [0.05, 0.05, 0.05, 0.06, 0.06, 0.06, 0.06],
+                "share_counted": 1, "transaction_costs": 0, "qei_month": 0,
+            },
+            "guidance": {"tdc_low": 10000000, "tdc_high": 50000000, "cost_floor_psf": 100},
+            "budget": [
+                {"wbs": "1.1", "name": "Purchase price", "category": "acquisition", "timing": "C",
+                 "basis": "purchase_price"},
+                {"wbs": "1.2", "name": "Closing costs", "category": "acquisition", "timing": "C",
+                 "basis": "pct_price", "rate": 0.005},
+                {"wbs": "1.3", "name": "Transfer taxes", "category": "acquisition", "timing": "C",
+                 "basis": "transfer_taxes"},
+                {"wbs": "1.4", "name": "Title and escrow", "category": "acquisition", "timing": "C",
+                 "basis": "pct_price", "rate": 0.0035},
+                {"wbs": "1.5", "name": "Legal", "category": "acquisition", "timing": "C",
+                 "basis": "lump_sum", "qty": 1, "rate": 60000},
+                {"wbs": "1.6", "name": "Brokerage", "category": "acquisition", "timing": "C",
+                 "basis": "brokerage"},
+                {"wbs": "2.1", "name": "Study", "category": "soft", "timing": "C",
+                 "basis": "lump_sum", "qty": 1, "rate": 25000},
+                {"wbs": "2.2", "name": "Design", "category": "soft", "timing": "L",
+                 "basis": "per_gsf", "rate": 0.5},
+                {"wbs": "2.3", "name": "Predevelopment taxes", "category": "soft", "timing": "L",
+                 "basis": "re_tax_during_construction"},
+                {"wbs": "2.4", "name": "Marketing", "category": "soft", "timing": "L",
+                 "basis": "per_unit", "rate": 1500},
+                {"wbs": "2.5", "name": "Leasing commission", "category": "soft", "timing": "E",
+                 "basis": "retail_lc"},
+                {"wbs": "3.1", "name": "Hard costs", "category": "hard", "timing": "S",
+                 "basis": "per_gsf", "rate": 125},
+                {"wbs": "3.2", "name": "Retail tenant improvements", "category": "hard", "timing": "E",
+                 "basis": "retail_ti"},
+                {"wbs": "3.3", "name": "General contractor fee", "category": "hard", "timing": "S",
+                 "basis": "pct_trade", "rate": 0.05, "in_trade_base": False},
+                {"wbs": "4.1", "name": "Common area FF&E", "category": "ffe", "timing": "E",
+                 "basis": "lump_sum", "qty": 1, "rate": 250000},
+                {"wbs": "4.2", "name": "Window treatments", "category": "ffe", "timing": "E",
+                 "basis": "per_unit", "rate": 450},
+                {"wbs": "5.1", "name": "Origination fee", "category": "financing", "timing": "C",
+                 "basis": "loan_origination"},
+                {"wbs": "5.2", "name": "Loan administration", "category": "financing", "timing": "L",
+                 "basis": "per_month", "rate": 2500},
+                {"wbs": "5.3", "name": "Construction interest", "category": "financing", "timing": "I",
+                 "basis": "construction_interest"},
+                {"wbs": "5.4", "name": "Deed of trust recording", "category": "financing", "timing": "C",
+                 "basis": "recordation_dot"},
+                {"wbs": "5.5", "name": "Other loan percentage cost", "category": "financing", "timing": "C",
+                 "basis": "pct_loan", "rate": 0.001},
+                {"wbs": "5.6", "name": "Lender legal", "category": "financing", "timing": "C",
+                 "basis": "lump_sum", "qty": 1, "rate": 100000},
+                {"wbs": "5.7", "name": "Predevelopment loan interest", "category": "financing", "timing": "C",
+                 "basis": "predevelopment_loan", "qty": 0, "rate": 0},
+                {"wbs": "6.1", "name": "Hard cost contingency", "category": "contingency", "timing": "S",
+                 "basis": "pct_hard", "rate": 0.05},
+                {"wbs": "6.2", "name": "Soft cost contingency", "category": "contingency", "timing": "L",
+                 "basis": "pct_soft", "rate": 0.05},
+                {"wbs": "7.1", "name": "Developer fee", "category": "developer_fee", "timing": "L",
+                 "basis": "pct_hard_soft_ffe", "rate": 0.04},
+            ],
+        }
+    )
+
+
+def _assert_matches(actual, expected, path=""):
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict), path
+        for key, value in expected.items():
+            assert key in actual, f"missing {path}{key}"
+            _assert_matches(actual[key], value, f"{path}{key}." if isinstance(value, (dict, list)) else f"{path}{key}")
+    elif isinstance(expected, list):
+        assert len(actual) >= len(expected), path
+        for index, value in enumerate(expected):
+            _assert_matches(actual[index], value, f"{path}[{index}]")
+    elif isinstance(expected, (int, float)) and not isinstance(expected, bool):
+        assert actual == pytest.approx(expected, rel=1e-7, abs=0.01), path
+    else:
+        assert actual == expected, path
+
+
+def _path_value(value, path):
+    for key, index in re.findall(r"([A-Za-z0-9_]+)|\[(\d+)\]", path):
+        value = value[key] if key else value[int(index)]
+    return value
+
+
+def test_xirr_matches_annual_and_irregular_cash_flows():
+    assert xirr([-100, 110], [date(2025, 1, 1), date(2026, 1, 1)]) == pytest.approx(0.1, abs=1e-9)
+    half_year_day = date(2025, 1, 1).toordinal() + 182
+    half_year_date = date.fromordinal(half_year_day)
+    final_amount = (100 - 50 / (1.1 ** (182 / 365))) * 1.1
+    assert xirr(
+        [-100, 50, final_amount],
+        [date(2025, 1, 1), half_year_date, date(2026, 1, 1)],
+    ) == pytest.approx(0.1, abs=1e-9)
+    assert xirr([-100, -10], [date(2025, 1, 1), date(2026, 1, 1)]) is None
+
+
+def test_payment_balance_and_edate_helpers():
+    payment = pmt(0.01, 12, -1000)
+    assert payment == pytest.approx(88.8487886783)
+    assert pmt(0, 10, 1000) == -100
+    assert remaining_balance(1000, 0.01, payment, 12) == pytest.approx(0, abs=1e-9)
+    assert edate(date(2025, 1, 31), 1) == date(2025, 2, 28)
+    assert edate(date(2024, 1, 31), 1) == date(2024, 2, 29)
+
+
+def test_underwriting_calculation_invariants():
+    inputs = _inputs()
+    result = run(inputs)
+    assert result["sources_uses"]["construction_loan"] + result["sources_uses"]["equity"] == pytest.approx(
+        result["summary"]["tdc"]
+    )
+    assert sum(line["amount"] for line in result["budget"]["lines"]) == pytest.approx(result["summary"]["tdc"])
+    assert sum(row["costs"] for row in result["draw"]["months"]) == pytest.approx(
+        result["summary"]["tdc"] - result["draw"]["budget_interest"]
+    )
+    assert sum(row["equity"] for row in result["draw"]["months"]) == pytest.approx(result["summary"]["equity"])
+    assert result["summary"]["net_tdc"] == pytest.approx(result["summary"]["tdc"])
+    assert result["returns"]["unlevered_irr"] == pytest.approx(result["returns"]["unlevered_irr_pre_nmtc"])
+    assert result["returns"]["levered_irr"] == pytest.approx(result["returns"]["levered_irr_pre_nmtc"])
+    assert result["debt"]["schedule"][1]["debt_service"] == pytest.approx(
+        result["debt"]["loan"] * result["debt"]["rate"]
+    )
+    base_exit = next(row for row in result["returns"]["exit_cap"] if row["change"] == 0)
+    assert base_exit["levered_irr"] == pytest.approx(result["returns"]["levered_irr"])
+    assert base_exit["unlevered_irr"] == pytest.approx(result["returns"]["unlevered_irr"])
+    assert base_exit["multiple"] == pytest.approx(result["returns"]["multiple"])
+    assert len(result["budget"]["lines"]) == len(inputs.budget)
+    assert len(result["pro_forma"]["years"]) == 11
+
+
+def test_nmtc_credit_schedule_and_net_tdc():
+    result = run(_inputs(nmtc_enabled=True))
+    assert len(result["nmtc"]["schedule"]) == 7
+    assert result["nmtc"]["counted_total"] == pytest.approx(
+        sum(row["counted"] for row in result["nmtc"]["schedule"])
+    )
+    assert result["summary"]["net_tdc"] == pytest.approx(
+        result["summary"]["tdc"] - result["nmtc"]["counted_total"]
+    )
+    assert result["pro_forma"]["years"][0]["pv_credit"] > 0
+
+
+def test_input_validation():
+    with pytest.raises(ValueError):
+        Timing(start_date=date(2025, 1, 1), construction_months=40, sale_year=5)
+    with pytest.raises(ValueError):
+        Timing(start_date=date(2025, 1, 1), construction_months=12, sale_year=11)
+
+
+def test_underwriting_template_run_and_http_validation():
+    from fastapi.testclient import TestClient
+
+    from creiq.api.main import app
+
+    client = TestClient(app)
+    template_response = client.get("/api/v1/underwriting/template")
+    assert template_response.status_code == 200
+    sample = template_response.json()
+    run_response = client.post("/api/v1/underwriting/run", json=sample)
+    assert run_response.status_code == 200
+    assert run_response.json()["summary"]["units"] == 80
+
+    invalid = {**sample, "timing": {**sample["timing"], "sale_year": 11}}
+    assert client.post("/api/v1/underwriting/run", json=invalid).status_code == 422
+
+
+def test_private_26_sisson_fixture():
+    fixture_dir = Path(os.getenv("CREIQ_UW_FIXTURE_DIR", ""))
+    inputs_path = fixture_dir / "inputs.json"
+    expected_path = fixture_dir / "expected.json"
+    if not os.getenv("CREIQ_UW_FIXTURE_DIR") or not inputs_path.is_file() or not expected_path.is_file():
+        pytest.skip("private underwriting fixture is not configured")
+    inputs = DealInputs.model_validate_json(inputs_path.read_text(encoding="utf-8"))
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
+    actual = run(inputs)
+    if "__paths__" in expected:
+        for path, value in expected["__paths__"].items():
+            _assert_matches(_path_value(actual, path), value, path)
+    else:
+        _assert_matches(actual, expected)
