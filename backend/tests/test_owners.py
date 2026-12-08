@@ -9,7 +9,12 @@ from creiq.owner import classify_owner
     [
         ("MAYOR AND CITY COUNCIL OF BALTIMORE", "government"),
         ("UNITED STATES POSTAL SERVICE", "government"),
+        ("SECRETARY OF VETERANS AFFAIRS", "government"),
+        ("SECRETARY OF HOUSING AND URBAN DEVELOPMENT, THE", "government"),
+        ("DEPARTMENT OF HOUSING AND COMMUNITY DEVELOPMENT", "government"),
         ("JOHN & SAMUEL TYSON POST #8509 V.F.W. OF THE UNITED STATES INC", "corporation"),
+        ("AMERICAN LEGION DEPARTMENT OF MARYLAND INC", "corporation"),
+        ("FEDERAL NATIONAL MORTGAGE ASSOCIATION (FANNIE MAE)", "corporation"),
         ("ASSOCIATED SULPICIANS OF THE UNITED STATES", "individual"),
         ("BEST PLACE (UNITED STATES) LIMITED PARTNERSHIP", "corporation"),
         ("ABC L.L.C.", "llc"),

@@ -2,13 +2,14 @@ import re
 
 _OWNER_CLASSES = (
     ("government", re.compile(
-        r"^\s*UNITED STATES\b|\b(?:MAYOR AND CITY COUNCIL|CITY OF BALTIMORE|STATE OF MARYLAND|"
+        r"^\s*(?:UNITED STATES|SECRETARY OF|DEPARTMENT OF)\b|"
+        r"\b(?:MAYOR AND CITY COUNCIL|CITY OF BALTIMORE|STATE OF MARYLAND|"
         r"HOUSING AUTHORITY|HOUSING COMMISSION|BOARD OF EDUCATION|COUNTY COMMISSIONERS)\b",
         re.IGNORECASE,
     )),
     ("llc", re.compile(r"\bL\.?\s?L\.?\s?C\b", re.IGNORECASE)),
     ("corporation", re.compile(
-        r"\b(?:INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
+        r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
         r"L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)",
         re.IGNORECASE,
     )),
