@@ -115,6 +115,8 @@ def _record_id(name: str, address: str | None, zip_code: str | None) -> str:
 def _parse_rows(content: bytes | str) -> tuple[list[dict], int, int]:
     text = content.decode("utf-8-sig") if isinstance(content, bytes) else content.lstrip("\ufeff")
     reader = csv.DictReader(io.StringIO(text))
+    if not any(_normalize_header(header) in _FIELD_ALIASES["name"] for header in reader.fieldnames or []):
+        raise RuntimeError("CAD export is missing a Name column")
     records: list[dict] = []
     records_read = 0
     records_skipped = 0
@@ -142,6 +144,8 @@ def _parse_rows(content: bytes | str) -> tuple[list[dict], int, int]:
             "boundary_description": _column(raw, "boundary_description"),
             "source_last_update": _parse_date(_column(raw, "source_last_update")),
         })
+    if not records:
+        raise RuntimeError("CAD export contains no valid association records")
     return records, records_read, records_skipped
 
 

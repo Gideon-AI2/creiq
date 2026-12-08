@@ -1,5 +1,7 @@
 import hashlib
 
+import pytest
+
 from creiq.ingest import arcgis
 from creiq.ingest.bls_economy import parse_industry_titles, parse_laus_response, parse_qcew_csv
 from creiq.ingest.community_associations import merge_duplicate_records, parse_cad_csv
@@ -44,6 +46,12 @@ def test_cad_parser_accepts_real_export_headers():
 
     assert record["council_districts"] == ["4", "14"]
     assert record["source_last_update"].isoformat() == "2025-01-02"
+
+
+@pytest.mark.parametrize("content", ["<html><body>Export failed</body></html>", '"Name","Address"\n'])
+def test_cad_parser_rejects_invalid_or_empty_exports(content):
+    with pytest.raises(RuntimeError, match="CAD export"):
+        parse_cad_csv(content)
 
 
 def test_cad_duplicate_records_merge_missing_fields():
