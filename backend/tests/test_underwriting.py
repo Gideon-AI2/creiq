@@ -283,6 +283,21 @@ def test_permanent_loan_schedule_stops_after_amortization():
     assert all(row["end"] == 0 for row in after_payoff)
 
 
+def test_zero_permanent_loan_thresholds_are_safe_for_json():
+    input_data = _inputs().model_dump(mode="json")
+    input_data["permanent_loan"]["max_ltv"] = 0
+    input_data["permanent_loan"]["min_dscr"] = 0
+    input_data["permanent_loan"]["min_debt_yield"] = 0
+    result = run(DealInputs.model_validate(input_data))
+
+    assert result["debt"]["loan_ltv"] == 0
+    assert result["debt"]["loan_dscr"] is None
+    assert result["debt"]["loan_dy"] is None
+    assert result["debt"]["loan"] == 0
+    assert result["debt"]["constraint"] == "Loan-To-Value"
+    json.dumps(result, allow_nan=False)
+
+
 def test_underwriting_template_run_and_http_validation():
     from fastapi.testclient import TestClient
 

@@ -321,16 +321,14 @@ def _debt(inputs: DealInputs, cfbds_y2: float, stabilized_value: float, construc
     rate = terms.index_rate + terms.spread
     constant = pmt(rate / 12, terms.amort_years * 12, -1) * 12
     loan_ltv = terms.max_ltv * stabilized_value
-    loan_dscr = cfbds_y2 / terms.min_dscr / constant if constant else 0.0
-    loan_dy = cfbds_y2 / terms.min_debt_yield if terms.min_debt_yield else math.inf
-    sized_loan = min(loan_ltv, loan_dscr, loan_dy)
-    constraint = (
-        "Loan-To-Value"
-        if sized_loan == loan_ltv
-        else "Debt Service Coverage"
-        if sized_loan == loan_dscr
-        else "Debt Yield"
-    )
+    loan_dscr = cfbds_y2 / terms.min_dscr / constant if terms.min_dscr and constant else None
+    loan_dy = cfbds_y2 / terms.min_debt_yield if terms.min_debt_yield else None
+    loan_limits = [("Loan-To-Value", loan_ltv)]
+    if loan_dscr is not None:
+        loan_limits.append(("Debt Service Coverage", loan_dscr))
+    if loan_dy is not None:
+        loan_limits.append(("Debt Yield", loan_dy))
+    constraint, sized_loan = min(loan_limits, key=lambda limit: limit[1])
     loan = max(0.0, sized_loan)
     costs = loan * terms.cost_pct
     net_refi = loan - costs - construction_loan
@@ -846,13 +844,20 @@ def _checks(
             "OK" if 2 <= inputs.timing.sale_year <= 10 else "FLAG",
         )
     )
+    dscr_check_status = (
+        "INFO"
+        if inputs.permanent_loan.min_dscr == 0
+        else "OK"
+        if debt["dscr_y2"] is not None and debt["dscr_y2"] >= inputs.permanent_loan.min_dscr
+        else "FLAG"
+    )
     items.append(
         _check(
             "perm_dscr",
             "Permanent loan DSCR",
             debt["dscr_y2"],
             inputs.permanent_loan.min_dscr,
-            "OK" if debt["dscr_y2"] is not None and debt["dscr_y2"] >= inputs.permanent_loan.min_dscr else "FLAG",
+            dscr_check_status,
         )
     )
     items.append(
