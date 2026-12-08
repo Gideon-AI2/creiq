@@ -174,6 +174,8 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             VALUES
                 ('24510', 'sale-multi-1', 'test-pin', 1, current_date - 20, 125000,
                  'ARMS LENGTH MULTIPLE', true, 'Private buyer', 'Private seller', 'L1', 'F1', %s),
+                ('24510', 'sale-multi-duplicate', 'test-pin', 2, current_date - 20, 125000,
+                 'ARMS LENGTH MULTIPLE', true, null, null, 'L1', 'F1', %s),
                 ('24510', 'sale-multi-2', 'test-pin-2', 1, current_date - 20, 125000,
                  'ARMS LENGTH MULTIPLE', true, null, null, 'L1', 'F1', %s),
                 ('24510', 'sale-single', 'test-pin', 3, current_date - 10, 300000,
@@ -181,7 +183,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                 ('24510', 'sale-old', 'test-pin', 4, current_date - 1500, 400000,
                  'ARMS LENGTH', true, null, null, null, null, %s)
             """,
-            (run.ingestion_run_id,) * 4,
+            (run.ingestion_run_id,) * 5,
         )
 
     with ingestion_run(
@@ -230,7 +232,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert by_case_type["Plumbing"]["declared_cost"] is None
 
     detail = parcel_detail(conn, parcel_id)
-    assert detail["sales_count"] == 3
+    assert detail["sales_count"] == 4
     assert detail["permits_count"] == 4
     assert detail["sales"] and detail["permits"]
     assert "grantee" not in detail

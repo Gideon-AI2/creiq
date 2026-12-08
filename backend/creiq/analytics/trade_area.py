@@ -179,14 +179,19 @@ FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 _MARKET_SALES_SQL = """
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
 s AS (
-  SELECT s.parcel_sale_id, s.price, s.is_arms_length,
-         CASE WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
-              THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text
-              ELSE 'row:' || s.parcel_sale_id::text END AS deed_key
-  FROM property.parcel_sale s
-  JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
-  JOIN ta ON ST_Covers(ta.geom, p.centroid)
-  WHERE s.deed_date >= (current_date - interval '36 months')::date
+  SELECT DISTINCT ON (deed_key, s.source_parcel_id)
+         s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length, s.deed_key
+  FROM (
+    SELECT s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length,
+           CASE WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+                THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text
+                ELSE 'row:' || s.parcel_sale_id::text END AS deed_key
+    FROM property.parcel_sale s
+    JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+    JOIN ta ON ST_Covers(ta.geom, p.centroid)
+    WHERE s.deed_date >= (current_date - interval '36 months')::date
+  ) s
+  ORDER BY deed_key, s.source_parcel_id, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
 ),
 deeds AS (
   SELECT deed_key, bool_or(is_arms_length) AS arms_length, sum(price) AS price, count(price) AS priced

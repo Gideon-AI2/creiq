@@ -267,12 +267,16 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
                END AS deed_total_price
         FROM property.parcel_sale s
         LEFT JOIN LATERAL (
-            SELECT count(*) AS deed_parcel_count, sum(d.price) AS deed_total_price
-            FROM property.parcel_sale d
-            WHERE d.jurisdiction_geoid = s.jurisdiction_geoid
-              AND d.deed_liber = s.deed_liber
-              AND d.deed_folio = s.deed_folio
-              AND d.deed_date IS NOT DISTINCT FROM s.deed_date
+            SELECT count(DISTINCT d.source_parcel_id) AS deed_parcel_count, sum(d.price) AS deed_total_price
+            FROM (
+                SELECT DISTINCT ON (d.source_parcel_id) d.source_parcel_id, d.price
+                FROM property.parcel_sale d
+                WHERE d.jurisdiction_geoid = s.jurisdiction_geoid
+                  AND d.deed_liber = s.deed_liber
+                  AND d.deed_folio = s.deed_folio
+                  AND d.deed_date IS NOT DISTINCT FROM s.deed_date
+                ORDER BY d.source_parcel_id, d.sale_number DESC NULLS LAST, d.parcel_sale_id DESC
+            ) d
         ) deed ON s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
         WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
         ORDER BY s.deed_date DESC NULLS LAST, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
