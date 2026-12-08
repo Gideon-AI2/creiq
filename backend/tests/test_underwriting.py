@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from creiq.underwriting.engine import run
+from creiq.underwriting.engine import _debt, run
 from creiq.underwriting.finance import edate, pmt, remaining_balance, xirr
 from creiq.underwriting.inputs import DealInputs, Timing
 
@@ -218,6 +218,16 @@ def test_input_validation():
         Timing(start_date=date(2025, 1, 1), construction_months=40, sale_year=5)
     with pytest.raises(ValueError):
         Timing(start_date=date(2025, 1, 1), construction_months=12, sale_year=11)
+
+
+def test_negative_permanent_loan_cashflow_is_floored_at_zero():
+    debt = _debt(_inputs(), -100000, 50000000, 30000000)
+
+    assert debt["loan"] == 0
+    assert debt["constraint"] == "Debt Yield"
+    assert all(row["debt_service"] >= 0 for row in debt["schedule"])
+    assert all(row["interest"] >= 0 for row in debt["schedule"])
+    assert all(row["principal"] >= 0 for row in debt["schedule"])
 
 
 def test_underwriting_template_run_and_http_validation():

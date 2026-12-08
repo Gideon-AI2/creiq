@@ -323,10 +323,15 @@ def _debt(inputs: DealInputs, cfbds_y2: float, stabilized_value: float, construc
     loan_ltv = terms.max_ltv * stabilized_value
     loan_dscr = cfbds_y2 / terms.min_dscr / constant if constant else 0.0
     loan_dy = cfbds_y2 / terms.min_debt_yield if terms.min_debt_yield else math.inf
-    loan = min(loan_ltv, loan_dscr, loan_dy)
+    sized_loan = min(loan_ltv, loan_dscr, loan_dy)
     constraint = (
-        "Loan-To-Value" if loan == loan_ltv else "Debt Service Coverage" if loan == loan_dscr else "Debt Yield"
+        "Loan-To-Value"
+        if sized_loan == loan_ltv
+        else "Debt Service Coverage"
+        if sized_loan == loan_dscr
+        else "Debt Yield"
     )
+    loan = max(0.0, sized_loan)
     costs = loan * terms.cost_pct
     net_refi = loan - costs - construction_loan
     monthly_payment = pmt(rate / 12, terms.amort_years * 12, -loan)
