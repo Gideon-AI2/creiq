@@ -7,7 +7,10 @@ _OWNER_CLASSES = (
         r"HOUSING AUTHORITY|HOUSING COMMISSION|BOARD OF EDUCATION|COUNTY COMMISSIONERS)\b",
         re.IGNORECASE,
     )),
-    ("llc", re.compile(r"\bL\.?\s?L\.?\s?C\b", re.IGNORECASE)),
+    ("llc", re.compile(
+        r"\b(?:L\.?\s?L\.?\s?C\b|LIMITED LIABILITY (?:COMPANY|CO)\b\.?)",
+        re.IGNORECASE,
+    )),
     ("corporation", re.compile(
         r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
         r"L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)",

@@ -38,6 +38,14 @@ def test_classify_owner(name, expected):
     assert classify_owner(name) == expected
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["ACME LIMITED LIABILITY COMPANY", "ACME LIMITED LIABILITY CO"],
+)
+def test_classify_spelled_out_llc(name):
+    assert classify_owner(name) == "llc"
+
+
 def test_parcel_row_extracts_owner_fields():
     row = baltimore_city.parcel_row({
         "PIN": "123",
