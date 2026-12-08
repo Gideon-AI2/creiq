@@ -246,6 +246,42 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         """,
         (parcel_id,),
     ).fetchall()
+    key = (row["jurisdiction_geoid"], row["source_parcel_id"])
+    row["sales_count"] = conn.execute(
+        """
+        SELECT count(*) FROM property.parcel_sale
+        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+        """,
+        key,
+    ).fetchone()["count"]
+    row["sales"] = conn.execute(
+        """
+        SELECT deed_date, price, conveyance_type, is_arms_length, sale_number
+        FROM property.parcel_sale
+        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+        ORDER BY deed_date DESC NULLS LAST, sale_number DESC NULLS LAST, parcel_sale_id DESC
+        LIMIT 10
+        """,
+        key,
+    ).fetchall()
+    row["permits_count"] = conn.execute(
+        """
+        SELECT count(*) FROM property.permit
+        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+        """,
+        key,
+    ).fetchone()["count"]
+    row["permits"] = conn.execute(
+        """
+        SELECT case_number, case_type, permit_type, description, declared_cost, issued_date,
+               expiration_date, existing_use, proposed_use, reference_url
+        FROM property.permit
+        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+        ORDER BY issued_date DESC NULLS LAST, permit_id DESC
+        LIMIT 10
+        """,
+        key,
+    ).fetchall()
     return row
 
 

@@ -30,6 +30,7 @@ function title(summary: TradeAreaSummary): string {
 export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary; onClose: () => void }) {
   const byKey = new Map(summary.estimates.map((e) => [e.variable_key, e]));
   const { confidence, parcels, establishments } = summary;
+  const { market_activity: marketActivity } = summary;
   const noData = summary.estimates.length === 0;
 
   return (
@@ -114,6 +115,61 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
             <tr><th scope="row">Median year built</th><td>{parcels.summary.median_year_built ?? "n/a"}</td></tr>
           </tbody>
         </table>
+      )}
+
+      <h3>Market activity (last 3 years)</h3>
+      <p className="muted">Since {marketActivity.since}</p>
+      <h4>Sales</h4>
+      <CoverageNote ratio={marketActivity.sales.coverage_ratio} what="Sales data" />
+      {marketActivity.sales.summary && (
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row">Arms-length sales</th>
+              <td>{formatValue(marketActivity.sales.summary.arms_length_sales, "count")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Median sale price</th>
+              <td>{formatValue(marketActivity.sales.summary.median_price, "usd")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Sales volume</th>
+              <td>{formatValue(marketActivity.sales.summary.total_volume, "usd")}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+      <h4>Permits</h4>
+      <CoverageNote ratio={marketActivity.permits.coverage_ratio} what="Permit data" />
+      {marketActivity.permits.summary && (
+        <>
+          <table>
+            <tbody>
+              <tr>
+                <th scope="row">Permits issued</th>
+                <td>{formatValue(marketActivity.permits.summary.permits, "count")}</td>
+              </tr>
+              <tr>
+                <th scope="row">Declared permit cost</th>
+                <td>{formatValue(marketActivity.permits.summary.declared_cost_total, "usd")}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table>
+            <thead>
+              <tr><th scope="col">Case type</th><th scope="col">Permits</th><th scope="col">Declared cost</th></tr>
+            </thead>
+            <tbody>
+              {marketActivity.permits.summary.by_case_type.map((item, index) => (
+                <tr key={`${item.case_type ?? "unknown"}-${index}`}>
+                  <th scope="row">{item.case_type ?? "Unknown"}</th>
+                  <td>{formatValue(item.permits, "count")}</td>
+                  <td>{formatValue(item.declared_cost, "usd")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
 
       <h3>Sources</h3>

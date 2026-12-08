@@ -176,6 +176,40 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
+_MARKET_SALES_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT count(*) FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS arms_length_sales,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY s.price)
+           FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS median_price,
+       sum(s.price) FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS total_volume,
+       count(*) AS all_transfers
+FROM property.parcel_sale s
+JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+JOIN ta ON ST_Covers(ta.geom, p.centroid)
+WHERE s.deed_date >= (current_date - interval '36 months')::date
+"""
+
+_MARKET_PERMITS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT count(*) AS permits, sum(m.declared_cost) AS declared_cost_total
+FROM property.permit m
+JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+JOIN ta ON ST_Covers(ta.geom, p.centroid)
+WHERE m.issued_date >= (current_date - interval '36 months')::date
+"""
+
+_MARKET_PERMIT_TYPES_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT m.case_type, count(*) AS permits, sum(m.declared_cost) AS declared_cost
+FROM property.permit m
+JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+JOIN ta ON ST_Covers(ta.geom, p.centroid)
+WHERE m.issued_date >= (current_date - interval '36 months')::date
+GROUP BY m.case_type
+ORDER BY permits DESC, declared_cost DESC NULLS LAST, m.case_type NULLS LAST
+LIMIT 8
+"""
+
 # County-scoped loads are the unit of coverage: a dataset covers the counties it has a complete
 # current run for. `known` is false when that cannot be established (a sample load, or a run whose
 # county boundary is not loaded).
@@ -201,7 +235,9 @@ def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, f
 
     0.0 means nothing is loaded there; None means data is loaded but its extent is unknown.
     """
-    tables = ["business.establishment", "property.parcel"]
+    tables = [
+        "business.establishment", "property.parcel", "property.parcel_sale", "property.permit",
+    ]
     ratios: dict[str, float | None] = dict.fromkeys(tables, 0.0)
     for row in conn.execute(_COVERAGE_SQL, (area_geojson, tables)):
         ratios[row["target_table"]] = min(row["ratio"] or 0.0, 1.0) if row["known"] else None
@@ -216,7 +252,40 @@ WHERE ingestion_run_id IS NOT NULL AND dataset_key = ANY(%s)
 ORDER BY dataset_key, coverage_key
 """
 
-SUMMARY_DATASETS = ["acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels"]
+SUMMARY_DATASETS = [
+    "acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels",
+    "baltimore_sales_history", "baltimore_permits",
+]
+
+
+def market_activity(
+    conn: psycopg.Connection,
+    area_geojson: str,
+    sales_coverage: float | None,
+    permits_coverage: float | None,
+) -> dict:
+    since = conn.execute(
+        "SELECT (current_date - interval '36 months')::date AS since"
+    ).fetchone()["since"]
+
+    sales = None
+    if sales_coverage != 0:
+        sales = conn.execute(_MARKET_SALES_SQL, (area_geojson,)).fetchone()
+
+    permits = None
+    if permits_coverage != 0:
+        permit_summary = conn.execute(_MARKET_PERMITS_SQL, (area_geojson,)).fetchone()
+        permit_summary["by_case_type"] = conn.execute(
+            _MARKET_PERMIT_TYPES_SQL, (area_geojson,)
+        ).fetchall()
+        permits = permit_summary
+
+    return {
+        "window_months": 36,
+        "since": since,
+        "sales": {"coverage_ratio": sales_coverage, "summary": sales},
+        "permits": {"coverage_ratio": permits_coverage, "summary": permits},
+    }
 
 
 def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
@@ -236,6 +305,8 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
     data_coverage = dataset_coverage(conn, area_geojson)
     establishment_coverage = data_coverage["business.establishment"]
     parcel_coverage = data_coverage["property.parcel"]
+    sales_coverage = data_coverage["property.parcel_sale"]
+    permits_coverage = data_coverage["property.permit"]
 
     # No rows found where nothing is loaded means "unknown", not zero.
     parcels = None
@@ -277,5 +348,6 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
             "groups": list(groups.values()),
         },
         "parcels": {"coverage_ratio": parcel_coverage, "summary": parcels},
+        "market_activity": market_activity(conn, area_geojson, sales_coverage, permits_coverage),
         "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),
     }

@@ -46,6 +46,36 @@ function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], foo
   return root;
 }
 
+function appendHistorySection(root: HTMLElement, heading: string, rows: (HTMLTableRowElement | null)[]) {
+  const title = document.createElement("h4");
+  title.textContent = heading;
+  const table = document.createElement("table");
+  table.append(...rows.filter((r): r is HTMLTableRowElement => r !== null));
+  if (table.rows.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "No records found.";
+    root.append(title, empty);
+  } else {
+    root.append(title, table);
+  }
+}
+
+function linkRow(url: string | null) {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const tr = document.createElement("tr");
+  const th = document.createElement("th");
+  th.textContent = "Accela";
+  const td = document.createElement("td");
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open permit record";
+  td.append(link);
+  tr.append(th, td);
+  return tr;
+}
+
 export function MapWorkspace() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -147,14 +177,34 @@ export function MapWorkspace() {
       }
       if (top?.layer.id === "parcels-fill") {
         const assessed = (p.assessed_land_value ?? 0) + (p.assessed_improvement_value ?? 0);
-        new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(
-          popupContent(p.address || `Parcel ${p.source_parcel_id}`, [
-            row("Use", p.use_group), row("Zoning", p.zoning_code), row("Year built", p.year_built),
-            row("Assessed value", assessed ? formatValue(assessed, "usd") : null),
-            row("Last sale", p.last_sale_price ? `${formatValue(p.last_sale_price, "usd")} (${p.last_sale_date})` : null),
-            row("Vacant", p.is_vacant_building ? "Vacant building" : p.is_vacant_lot ? "Vacant lot" : null),
-          ], "Source: Baltimore City Real Property (license unverified)"),
-        ).addTo(map);
+        const content = popupContent(p.address || `Parcel ${p.source_parcel_id}`, [
+          row("Use", p.use_group), row("Zoning", p.zoning_code), row("Year built", p.year_built),
+          row("Assessed value", assessed ? formatValue(assessed, "usd") : null),
+          row("Last sale", p.last_sale_price ? `${formatValue(p.last_sale_price, "usd")} (${p.last_sale_date})` : null),
+          row("Vacant", p.is_vacant_building ? "Vacant building" : p.is_vacant_lot ? "Vacant lot" : null),
+        ], "Source: Baltimore City Real Property (license unverified)");
+        const popup = new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(content).addTo(map);
+        const parcelId = Number(top.id);
+        if (Number.isSafeInteger(parcelId)) {
+          api.parcel(parcelId).then((detail) => {
+            if (!popup.isOpen()) return;
+            appendHistorySection(content, `Recent sales (${detail.sales_count})`, detail.sales.slice(0, 5).flatMap((sale) => [
+              row("Sale date", sale.deed_date),
+              row("Price", sale.price === null ? null : formatValue(sale.price, "usd")),
+              row("Conveyance", sale.conveyance_type),
+            ]));
+            appendHistorySection(content, `Recent permits (${detail.permits_count})`, detail.permits.slice(0, 5).flatMap((permit) => [
+              row("Issued", permit.issued_date),
+              row("Case / permit type", [permit.case_type, permit.permit_type].filter(Boolean).join(" / ")),
+              row("Declared cost", permit.declared_cost === null ? null : formatValue(permit.declared_cost, "usd")),
+              row("Description", permit.description ? `${permit.description.slice(0, 120)}${permit.description.length > 120 ? "..." : ""}` : null),
+              linkRow(permit.reference_url),
+            ]));
+            const source = document.createElement("small");
+            source.textContent = "Sales and permits: Baltimore City DHCD CoDeMap (license unverified)";
+            content.append(source);
+          }).catch(() => {});
+        }
         return;
       }
       const current = layersRef.current;

@@ -104,6 +104,23 @@ counts are returned with a warning that they may be incomplete.
 Parcels whose centroid is inside the area. Total assessed value is the sum of land and improvement
 assessments and is not market value.
 
+## Sales and permits (CoDeMap)
+
+CoDeMap's sales-history and permit tables are linked to Baltimore assessor parcels by block-lot.
+The loader removes whitespace and uppercases block-lot values to match the parcel PIN. Sale rows
+use `(blocklot, salenum)` as their source record key; permits use the unique, non-null case number.
+History is retained even when its parcel is no longer mapped, but parcel detail and market activity
+only include records that match a currently loaded parcel.
+
+Parcel detail shows up to ten most recent sales and permits. Trade-area market activity uses records
+from the trailing 36 months, with parcel centroids covered by the trade area. The displayed window
+start is the current date minus 36 months. Arms-length status is true when `HOW_CONVEYED` starts
+with `ARMS LENGTH`; arms-length counts, median price and dollar volume exclude missing prices. A
+source price of zero means no consideration and is treated as missing.
+
+The database stores deed grantee and grantor names, but the API never serves them. CoDeMap publishes
+no license or terms of use; license status is unverified and raw records must not be redistributed.
+
 ## Planned (not implemented)
 | Id | Formula | Needs |
 | --- | --- | --- |
