@@ -8,6 +8,7 @@ import pytest
 from psycopg.rows import dict_row
 
 from creiq.analytics import trade_area
+from creiq.api.routes import economy as county_economy
 from creiq.api.routes import parcel as parcel_detail
 from creiq.ingest.acs import VARIABLES, register_variables
 from creiq.ingest.geography import GeographyRow, upsert_geographies
@@ -31,7 +32,7 @@ def conn():
     from alembic.config import Config
 
     with psycopg.connect(URL, autocommit=True) as admin:
-        admin.execute("DROP SCHEMA IF EXISTS demo, business, property, geo, meta CASCADE")
+        admin.execute("DROP SCHEMA IF EXISTS civic, econ, demo, business, property, geo, meta CASCADE")
         admin.execute("DROP TABLE IF EXISTS alembic_version")
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", URL)
@@ -147,6 +148,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+        conn.execute(
+            "UPDATE property.parcel SET neighborhood_name = 'Harbor East' WHERE parcel_id = %s",
+            (parcel_id,),
+        )
         parcel_id_2 = conn.execute(
             """
             INSERT INTO property.parcel (
@@ -161,6 +166,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+        conn.execute(
+            "UPDATE property.parcel SET neighborhood_name = 'Highlandtown' WHERE parcel_id = %s",
+            (parcel_id_2,),
+        )
         no_history_parcel_id = conn.execute(
             """
             INSERT INTO property.parcel (
@@ -189,6 +198,55 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+
+    with ingestion_run(
+        conn, dataset_key="md_opportunity_zone_2", coverage_key="state:24", geographic_coverage="Maryland",
+        vintage="2026", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO geo.designated_area (
+                program, source_record_id, name, state_fips, county_geoid, attributes, geom, ingestion_run_id
+            )
+            VALUES (
+                'md_opportunity_zone_2', 'test-zone', 'Test opportunity zone', '24', '24510', '{}'::jsonb,
+                ST_Multi(ST_MakeEnvelope(-76.62, 39.29, -76.615, 39.30, 4326)), %s
+            )
+            """,
+            (run.ingestion_run_id,),
+        )
+    with ingestion_run(
+        conn, dataset_key="baltimore_community_associations", coverage_key="county:24510",
+        geographic_coverage="Baltimore City", vintage="2026", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO civic.community_association (
+                source_record_id, name, address, city, state, zip, website, council_districts,
+                community_category, boundary_description, source_last_update, ingestion_run_id
+            )
+            VALUES (
+                'test-association', 'Harbor East Association', '1 Harbor Street', 'Baltimore', 'MD',
+                '21201', 'https://example.org', ARRAY['4', '14'], 'Residential', 'Harbor East',
+                current_date, %s
+            )
+            """,
+            (run.ingestion_run_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO civic.community_association (
+                source_record_id, name, address, city, state, zip, website, council_districts,
+                community_category, boundary_description, source_last_update, ingestion_run_id
+            )
+            VALUES (
+                'test-highlandtown-association', 'Highlandtown Community Association', '2 East Ave',
+                'Baltimore', 'MD', '21224', 'https://highlandtown.example.org', ARRAY['1'],
+                'Residential', 'Eastern Avenue to Lombard Street', current_date, %s
+            )
+            """,
+            (run.ingestion_run_id,),
+        )
 
     with ingestion_run(
         conn, dataset_key="baltimore_sales_history", coverage_key="county:24510",
@@ -254,6 +312,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert sales["summary"]["total_volume"] == pytest.approx(850000)
     assert sales["summary"]["all_transfers"] == 4
     assert sales["summary"]["parcel_transfers"] == 5
+    assert len(summary["designations"]) == 1
+    assert summary["designations"][0]["program"] == "md_opportunity_zone_2"
+    assert summary["designations"][0]["program_label"] == "Opportunity Zone 2.0 (designated 2026)"
+    assert summary["designations"][0]["share_of_area"] == pytest.approx(0.5, abs=0.001)
 
     permits = summary["market_activity"]["permits"]
     assert permits["coverage_ratio"] == pytest.approx(1.0, abs=1e-6)
@@ -274,6 +336,17 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert detail["sales_count"] == 5
     assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
+    assert detail["designations"] == [{
+        "program": "md_opportunity_zone_2",
+        "name": "Test opportunity zone",
+        "expires_on": None,
+        "program_label": "Opportunity Zone 2.0 (designated 2026)",
+    }]
+    assert detail["community_associations"] == [{
+        "name": "Harbor East Association",
+        "community_category": "Residential",
+        "website": "https://example.org",
+    }]
     assert "grantee" not in detail
     assert "grantor" not in detail
     assert all("grantee" not in sale and "grantor" not in sale for sale in detail["sales"])
@@ -286,6 +359,11 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert placeholder_sale["deed_parcel_count"] == 1
     assert placeholder_sale["deed_total_price"] == pytest.approx(100000)
     detail_2 = parcel_detail(conn, parcel_id_2)
+    assert detail_2["community_associations"] == [{
+        "name": "Highlandtown Community Association",
+        "community_category": "Residential",
+        "website": "https://highlandtown.example.org",
+    }]
     placeholder_sale_2 = next(sale for sale in detail_2["sales"] if sale["sale_number"] == 2)
     assert placeholder_sale_2["deed_parcel_count"] == 1
     assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)
@@ -341,3 +419,72 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert sample_detail["sales"][0]["price"] == pytest.approx(50000)
     assert sample_detail["permits_count"] == 1
     assert sample_detail["permits"][0]["case_number"] == "CASE-SAMPLE"
+
+
+def test_economy_api_returns_numeric_values(conn):
+    with ingestion_run(
+        conn, dataset_key="bls_qcew", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2026Q2", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO econ.qcew (
+                area_fips, year, qtr, own_code, industry_code, agglvl_code, size_code,
+                establishments, month3_emplvl, avg_wkly_wage, lq_month3_emplvl,
+                oty_month3_emplvl_pct_chg, ingestion_run_id
+            )
+            VALUES
+                ('24510', 2026, 2, '0', '10', '70', '0', 50, 100, 1200, 1.25, -1.5, %s),
+                ('24510', 2026, 2, '5', '62', '74', '0', 10, 25, 1500, 1.25, -1.5, %s)
+            """,
+            (run.ingestion_run_id,) * 2,
+        )
+    with ingestion_run(
+        conn, dataset_key="bls_laus", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2026", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO econ.laus (area_fips, year, month, measure, value, preliminary, ingestion_run_id)
+            VALUES ('24510', 2026, 10, 'unemployment_rate', 4.9, true, %s)
+            """,
+            (run.ingestion_run_id,),
+        )
+    conn.commit()
+
+    result = county_economy(conn, "24510")
+
+    assert isinstance(result["qcew"]["oty_month3_emplvl_pct_chg"], float)
+    assert isinstance(result["top_industries"][0]["lq_month3_emplvl"], float)
+    unemployment_rate = next(row for row in result["laus"] if row["measure"] == "unemployment_rate")
+    assert isinstance(unemployment_rate["value"], float)
+
+
+def test_economy_api_hides_suppressed_qcew_values(conn):
+    with ingestion_run(
+        conn, dataset_key="bls_qcew", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2026Q3", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO econ.qcew (
+                area_fips, year, qtr, own_code, industry_code, agglvl_code, size_code, disclosure_code,
+                establishments, month3_emplvl, avg_wkly_wage, lq_month3_emplvl,
+                oty_month3_emplvl_pct_chg, ingestion_run_id
+            )
+            VALUES
+                ('24510', 2026, 3, '0', '10', '70', '0', 'N', 0, 0, 0, NULL, NULL, %s),
+                ('24510', 2026, 3, '5', '62', '74', '0', 'N', 0, 0, 0, NULL, NULL, %s),
+                ('24510', 2026, 3, '5', '54', '74', '0', NULL, 10, 50, 1200, 1.25, 2.0, %s)
+            """,
+            (run.ingestion_run_id,) * 3,
+        )
+    conn.commit()
+
+    result = county_economy(conn, "24510")
+
+    assert result["qcew"]["establishments"] is None
+    assert result["qcew"]["month3_emplvl"] is None
+    assert result["qcew"]["avg_wkly_wage"] is None
+    assert result["qcew"]["oty_month3_emplvl_pct_chg"] is None
+    assert [industry["industry_code"] for industry in result["top_industries"]] == ["54"]

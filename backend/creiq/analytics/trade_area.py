@@ -18,6 +18,7 @@ from creiq.analytics.estimates import (
     ratio,
 )
 from creiq.config import get_settings
+from creiq.designated_areas import PROGRAM_LABELS
 
 
 class AreaError(ValueError):
@@ -177,6 +178,30 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
+_DESIGNATIONS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
+shares AS (
+    SELECT da.program, da.name,
+           ST_Area(ST_Intersection(ta.geom, da.geom)::geography)
+               / NULLIF(ST_Area(ta.geom::geography), 0) AS share
+    FROM geo.designated_area da
+    JOIN ta ON da.geom && ta.geom AND ST_Intersects(da.geom, ta.geom)
+)
+SELECT program, name, round(share::numeric, 3) AS share_of_area
+FROM shares
+WHERE share > 0
+ORDER BY program, share DESC, name
+"""
+
+_COUNTY_FOR_AREA_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT g.geoid
+FROM geo.geography g, ta
+WHERE g.geography_type = 'county' AND ST_Covers(g.geom, ST_PointOnSurface(ta.geom))
+ORDER BY g.geoid
+LIMIT 1
+"""
+
 _REAL_DEED_CONDITION_SQL = (
     "s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL "
     "AND s.deed_liber !~ '99999$' AND s.deed_folio <> '9999'"
@@ -317,6 +342,10 @@ ORDER BY dataset_key, coverage_key
 SUMMARY_DATASETS = [
     "acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels",
     "baltimore_sales_history", "baltimore_permits",
+    "md_opportunity_zone_2", "md_opportunity_zone_1", "md_enterprise_zone",
+    "md_enterprise_zone_focus_area", "md_sustainable_community", "md_brni_area",
+    "md_arts_entertainment_district", "baltimore_chap_historic_district",
+    "baltimore_community_associations", "bls_qcew", "bls_qcew_industry_titles", "bls_laus",
 ]
 
 
@@ -390,8 +419,14 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
              "establishments": row["establishments"]}
         )
 
+    designations = conn.execute(_DESIGNATIONS_SQL, (area_geojson,)).fetchall()
+    for designation in designations:
+        designation["program_label"] = PROGRAM_LABELS[designation["program"]]
+    county = conn.execute(_COUNTY_FOR_AREA_SQL, (area_geojson,)).fetchone()
+
     return {
         "area": {"geometry": json.loads(area_geojson), "area_sqm": area_sqm},
+        "county_geoid": county["geoid"] if county else None,
         "is_estimate": True,
         "method": "areal_weighting_block_group",
         "methodology_ref": "docs/06-methodology.md#trade-area",
@@ -413,6 +448,7 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
             "groups": list(groups.values()),
         },
         "parcels": {"coverage_ratio": parcel_coverage, "summary": parcels},
+        "designations": designations,
         "market_activity": market_activity(conn, area_geojson, sales_coverage, permits_coverage),
         "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),
     }

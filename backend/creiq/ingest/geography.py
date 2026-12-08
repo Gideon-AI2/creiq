@@ -57,8 +57,17 @@ def upsert_geographies(
 
 def delete_stale(conn: psycopg.Connection, run: Run, table: str, scope_sql: str, scope_params: tuple) -> int:
     """Remove rows of this dataset's scope that the current run did not touch."""
-    if table not in {"geo.geography", "property.parcel", "property.zoning_district",
-                     "business.establishment"}:
+    if table not in {
+        "geo.geography",
+        "geo.designated_area",
+        "property.parcel",
+        "property.zoning_district",
+        "business.establishment",
+        "civic.community_association",
+        "econ.qcew",
+        "econ.qcew_industry_title",
+        "econ.laus",
+    }:
         raise ValueError(table)
     cur = conn.execute(
         f"DELETE FROM {table} WHERE ingestion_run_id <> %s AND {scope_sql}",  # noqa: S608

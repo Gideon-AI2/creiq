@@ -46,6 +46,64 @@ function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], foo
   return root;
 }
 
+function appendDesignations(
+  root: HTMLElement,
+  designations: NonNullable<Awaited<ReturnType<typeof api.parcel>>["designations"]>,
+) {
+  const title = document.createElement("h4");
+  title.textContent = "Designations";
+  root.append(title);
+  if (designations.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "No designated areas found.";
+    root.append(empty);
+    return;
+  }
+  const list = document.createElement("ul");
+  for (const designation of designations) {
+    const item = document.createElement("li");
+    item.textContent = `${designation.program_label}: ${designation.name}${
+      designation.expires_on ? ` (expires ${designation.expires_on})` : ""
+    }`;
+    list.append(item);
+  }
+  root.append(list);
+}
+
+function appendCommunityAssociations(
+  root: HTMLElement,
+  associations: NonNullable<Awaited<ReturnType<typeof api.parcel>>["community_associations"]>,
+) {
+  const title = document.createElement("h4");
+  title.textContent = "Community associations";
+  root.append(title);
+  if (associations.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "No matching associations found.";
+    root.append(empty);
+    return;
+  }
+  const list = document.createElement("ul");
+  for (const association of associations) {
+    const item = document.createElement("li");
+    if (association.website && /^https?:\/\//i.test(association.website)) {
+      const link = document.createElement("a");
+      link.href = association.website;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = association.name;
+      item.append(link);
+    } else {
+      item.textContent = association.name;
+    }
+    if (association.community_category) {
+      item.append(document.createTextNode(` · ${association.community_category}`));
+    }
+    list.append(item);
+  }
+  root.append(list);
+}
+
 function appendSalesHistory(
   root: HTMLElement,
   sales: NonNullable<Awaited<ReturnType<typeof api.parcel>>["sales"]>,
@@ -157,7 +215,7 @@ export function MapWorkspace() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [layers, setLayers] = useState<LayerState>({
     geographyType: "tract", variable: "median_household_income", businesses: true, group: "", parcels: true,
-    tool: "radius", radiusMiles: 1,
+    designatedAreas: false, designatedAreaProgram: "", tool: "radius", radiusMiles: 1,
   });
   const [breaks, setBreaks] = useState<number[]>([]);
   const [zoom, setZoom] = useState(11);
@@ -237,7 +295,9 @@ export function MapWorkspace() {
       const hits = map.queryRenderedFeatures(event.point, {
         layers: ["establishments-circle", "parcels-fill", "boundaries-fill"],
       });
-      const top = hits[0];
+      const top = hits.find((hit) => hit.layer.id === "establishments-circle")
+        ?? hits.find((hit) => hit.layer.id === "parcels-fill")
+        ?? hits.find((hit) => hit.layer.id === "boundaries-fill");
       const p = top?.properties ?? {};
       if (top?.layer.id === "establishments-circle") {
         new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(
@@ -256,11 +316,14 @@ export function MapWorkspace() {
           row("Last sale", p.last_sale_price ? `${formatValue(p.last_sale_price, "usd")} (${p.last_sale_date})` : null),
           row("Vacant", p.is_vacant_building ? "Vacant building" : p.is_vacant_lot ? "Vacant lot" : null),
         ], "Source: Baltimore City Real Property (license unverified)");
-        const popup = new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(content).addTo(map);
+        const popup = new maplibregl.Popup({ maxWidth: "340px" })
+          .setLngLat(event.lngLat).setDOMContent(content).addTo(map);
         const parcelId = Number(top.id);
         if (Number.isSafeInteger(parcelId)) {
           api.parcel(parcelId).then((detail) => {
             if (!popup.isOpen()) return;
+            appendDesignations(content, detail.designations);
+            appendCommunityAssociations(content, detail.community_associations);
             appendSalesHistory(
               content, detail.sales.slice(0, 5), detail.sales_count,
               detail.history_loaded.sales, detail.history_partial.sales,
@@ -347,6 +410,39 @@ export function MapWorkspace() {
     map.setFilter("establishments-circle", layers.group ? ["==", ["get", "group_key"], layers.group] : null);
     map.setLayoutProperty("parcels-fill", "visibility", layers.parcels ? "visible" : "none");
   }, [ready, layers.businesses, layers.group, layers.parcels]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    map.setLayoutProperty("designated-areas-fill", "visibility", layers.designatedAreas ? "visible" : "none");
+    map.setLayoutProperty("designated-areas-line", "visibility", layers.designatedAreas ? "visible" : "none");
+    let controller = new AbortController();
+    if (!layers.designatedAreas) {
+      setData(map, "designated-areas", EMPTY);
+      return;
+    }
+    const load = () => {
+      controller.abort();
+      controller = new AbortController();
+      const bounds = map.getBounds();
+      api
+        .designatedAreas(
+          [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
+          layers.designatedAreaProgram || undefined,
+          controller.signal,
+        )
+        .then((data) => setData(map, "designated-areas", data))
+        .catch((e: Error) => {
+          if (e.name !== "AbortError") setData(map, "designated-areas", EMPTY);
+        });
+    };
+    load();
+    map.on("moveend", load);
+    return () => {
+      controller.abort();
+      map.off("moveend", load);
+    };
+  }, [ready, layers.designatedAreas, layers.designatedAreaProgram]);
 
   // Parcels are only fetched for the viewport, and only once zoomed in.
   useEffect(() => {

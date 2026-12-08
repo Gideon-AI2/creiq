@@ -3,11 +3,13 @@ from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Path as PathParam
 from psycopg import sql
 
 from creiq.analytics import trade_area
 from creiq.api.schemas import GeographyArea, PolygonArea, RadiusArea, TradeAreaRequest
 from creiq.db import get_conn
+from creiq.designated_areas import PROGRAM_LABELS
 
 router = APIRouter()
 Conn = Annotated[psycopg.Connection, Depends(get_conn)]
@@ -200,6 +202,130 @@ def establishments(conn: Conn, bbox: str, group: str | None = None) -> dict:
     return _collection(rows[:MAX_FEATURES], truncated=len(rows) > MAX_FEATURES)
 
 
+@router.get(f"{V1}/designated-areas")
+def designated_areas(conn: Conn, bbox: str, program: str | None = None) -> dict:
+    west, south, east, north = _bbox(bbox)
+    if program is not None and program not in PROGRAM_LABELS:
+        raise HTTPException(422, "unknown designated-area program")
+    rows = conn.execute(
+        """
+        SELECT da.designated_area_id AS id, da.program, da.name, da.expires_on,
+               ST_AsGeoJSON(ST_SimplifyPreserveTopology(da.geom, 0.00002), 6) AS geometry
+        FROM geo.designated_area da
+        WHERE da.geom && ST_MakeEnvelope(%s, %s, %s, %s, 4326)
+          AND ST_Intersects(da.geom, ST_MakeEnvelope(%s, %s, %s, %s, 4326))
+          AND (%s::text IS NULL OR da.program = %s)
+        ORDER BY da.program, da.name, da.designated_area_id
+        LIMIT %s
+        """,
+        (west, south, east, north, west, south, east, north, program, program, MAX_FEATURES + 1),
+    ).fetchall()
+    for row in rows:
+        row["program_label"] = PROGRAM_LABELS[row["program"]]
+    return _collection(rows[:MAX_FEATURES], truncated=len(rows) > MAX_FEATURES)
+
+
+@router.get(f"{V1}/community-associations")
+def community_associations(
+    conn: Conn,
+    q: str | None = None,
+    district: int | None = Query(None, ge=1),
+) -> list[dict]:
+    pattern = f"%{q.strip()}%" if q and q.strip() else None
+    district_value = str(district) if district is not None else None
+    return conn.execute(
+        """
+        SELECT name, address, city, state, zip, website, council_districts,
+               community_category, community_subcategory, boundary_description, source_last_update
+        FROM civic.community_association
+        WHERE (%s::text IS NULL OR name ILIKE %s OR address ILIKE %s
+               OR community_category ILIKE %s OR community_subcategory ILIKE %s)
+          AND (%s::text IS NULL OR council_districts @> ARRAY[%s]::text[])
+        ORDER BY name
+        LIMIT %s
+        """,
+        (pattern, pattern, pattern, pattern, pattern, district_value, district_value, MAX_FEATURES),
+    ).fetchall()
+
+
+@router.get(f"{V1}/economy/{{county_geoid}}")
+def economy(conn: Conn, county_geoid: Annotated[str, PathParam(pattern=r"^\d{5}$")]) -> dict:
+    county = conn.execute(
+        "SELECT name FROM geo.geography WHERE geography_type = 'county' AND geoid = %s",
+        (county_geoid,),
+    ).fetchone()
+    latest = conn.execute(
+        """
+        SELECT year, qtr
+        FROM econ.qcew
+        WHERE area_fips = %s
+        ORDER BY year DESC, qtr DESC
+        LIMIT 1
+        """,
+        (county_geoid,),
+    ).fetchone()
+    qcew = None
+    industries = []
+    if latest:
+        qcew = conn.execute(
+            """
+            SELECT year, qtr,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE establishments END AS establishments,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE month3_emplvl END AS month3_emplvl,
+                   CASE WHEN disclosure_code = 'N' THEN NULL ELSE avg_wkly_wage END AS avg_wkly_wage,
+                   CASE WHEN disclosure_code = 'N' THEN NULL
+                        ELSE oty_month3_emplvl_pct_chg::double precision
+                   END AS oty_month3_emplvl_pct_chg
+            FROM econ.qcew
+            WHERE area_fips = %s AND year = %s AND qtr = %s
+              AND own_code = '0' AND industry_code = '10' AND size_code = '0'
+            LIMIT 1
+            """,
+            (county_geoid, latest["year"], latest["qtr"]),
+        ).fetchone()
+        industries = conn.execute(
+            """
+            SELECT q.industry_code, t.title, q.month3_emplvl, q.avg_wkly_wage,
+                   q.lq_month3_emplvl::double precision AS lq_month3_emplvl
+            FROM econ.qcew q
+            LEFT JOIN econ.qcew_industry_title t USING (industry_code)
+            WHERE q.area_fips = %s AND q.year = %s AND q.qtr = %s
+              AND q.own_code = '5' AND q.agglvl_code = '74' AND q.size_code = '0'
+              AND q.industry_code <> '10'
+              AND q.disclosure_code IS DISTINCT FROM 'N'
+            ORDER BY q.month3_emplvl DESC NULLS LAST, q.industry_code
+            LIMIT 10
+            """,
+            (county_geoid, latest["year"], latest["qtr"]),
+        ).fetchall()
+    laus = conn.execute(
+        """
+        WITH recent AS (
+            SELECT max(year * 12 + month) AS latest_month
+            FROM econ.laus WHERE area_fips = %s
+        )
+        SELECT l.year, l.month, l.measure, l.value::double precision AS value, l.preliminary
+        FROM econ.laus l, recent
+        WHERE l.area_fips = %s
+          AND l.year * 12 + l.month >= recent.latest_month - 23
+        ORDER BY l.year, l.month, l.measure
+        """,
+        (county_geoid, county_geoid),
+    ).fetchall()
+    if qcew is None and not industries and not laus:
+        raise HTTPException(404, "BLS economy data not loaded for this county")
+    county_name = f"County {county_geoid}"
+    if county:
+        county_name = "Baltimore City" if county_geoid == "24510" else county["name"]
+    return {
+        "county_geoid": county_geoid,
+        "county_name": county_name,
+        "qcew": qcew,
+        "top_industries": industries,
+        "laus": laus,
+    }
+
+
 _PARCEL_COLUMNS = """
     parcel_id AS id, source_parcel_id, address, zip_code, neighborhood_name, use_group, zoning_code,
     year_built, structure_area_sqft, dwelling_units, assessed_land_value, assessed_improvement_value,
@@ -244,6 +370,34 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         SELECT z.zone_code, z.overlay, z.reference_url
         FROM property.zoning_district z JOIN property.parcel p ON ST_Intersects(z.geom, p.centroid)
         WHERE p.parcel_id = %s
+        """,
+        (parcel_id,),
+    ).fetchall()
+    row["designations"] = conn.execute(
+        """
+        SELECT da.program, da.name, da.expires_on
+        FROM geo.designated_area da
+        JOIN property.parcel p ON ST_Covers(da.geom, p.centroid)
+        WHERE p.parcel_id = %s
+        ORDER BY da.program, da.name
+        """,
+        (parcel_id,),
+    ).fetchall()
+    for designation in row["designations"]:
+        designation["program_label"] = PROGRAM_LABELS[designation["program"]]
+    row["community_associations"] = conn.execute(
+        """
+        SELECT ca.name, ca.community_category, ca.website
+        FROM civic.community_association ca
+        JOIN property.parcel p ON p.parcel_id = %s
+        WHERE p.neighborhood_name IS NOT NULL
+          AND length(btrim(p.neighborhood_name)) >= 4
+          AND (
+              ca.boundary_description ILIKE '%%' || p.neighborhood_name || '%%'
+              OR ca.name ILIKE '%%' || p.neighborhood_name || '%%'
+          )
+        ORDER BY ca.name
+        LIMIT 10
         """,
         (parcel_id,),
     ).fetchall()

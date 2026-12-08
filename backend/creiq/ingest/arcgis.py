@@ -22,11 +22,19 @@ def object_id_field(info: dict) -> str:
     )
 
 
-def feature_count(layer_url: str) -> int:
-    return http.get_json(f"{layer_url}/query", {"where": "1=1", "returnCountOnly": "true", "f": "json"})["count"]
+def feature_count(layer_url: str, *, where: str = "1=1") -> int:
+    return http.get_json(
+        f"{layer_url}/query", {"where": where, "returnCountOnly": "true", "f": "json"}
+    )["count"]
 
 
-def iter_features(layer_url: str, out_fields: list[str], *, page_size: int = 2000) -> Iterator[dict]:
+def iter_features(
+    layer_url: str,
+    out_fields: list[str],
+    *,
+    where: str = "1=1",
+    page_size: int = 2000,
+) -> Iterator[dict]:
     """Yield every feature as GeoJSON in EPSG:4326, ordered by object id so paging is stable."""
     info = layer_info(layer_url)
     oid = object_id_field(info)
@@ -36,7 +44,7 @@ def iter_features(layer_url: str, out_fields: list[str], *, page_size: int = 200
         page = http.get_json(
             f"{layer_url}/query",
             {
-                "where": "1=1",
+                "where": where,
                 "outFields": ",".join(out_fields),
                 "outSR": "4326",
                 "orderByFields": oid,

@@ -22,6 +22,10 @@ loaded are recorded per run in `meta.ingestion_run` and shown at `/data` and `GE
 | [Consumer Expenditure Surveys](#bls_cex) | U.S. Bureau of Labor Statistics | public | Not yet reviewed | no |
 | [Device-location / visitation panel (vendor not selected)](#mobility_vendor) | To be selected | licensed | Commercial licence required | no |
 | [CREIQ derived estimates](#creiq_models) | CREIQ | proprietary | Proprietary | yes |
+| [Maryland incentive and historic areas (MD iMAP)](#md_imap_incentive_zones) | State of Maryland, MD iMAP | public | Provided as is | no |
+| [CHAP historic districts](#baltimore_chap) | City of Baltimore CHAP | public | Creative Commons Attribution 3.0 (CC BY 3.0) | yes |
+| [Baltimore City Community Association Directory](#baltimore_cad) | City of Baltimore | public | Not stated | no |
+| [Quarterly Census of Employment and Wages and Local Area Unemployment Statistics](#bls) | U.S. Bureau of Labor Statistics | public | U.S. Government work (public domain) | yes |
 
 ## census_tiger
 
@@ -156,3 +160,55 @@ License: Proprietary. Derived from the sources above; inherits their restriction
 | Dataset | Key | Target table | Updates | Status | Quality notes |
 | --- | --- | --- | --- | --- | --- |
 | Trade-area apportionment estimates (computed on request, not stored) | `creiq_trade_area_estimates` | - | on request | integrated |  |
+
+## md_imap_incentive_zones
+
+**Maryland incentive and historic areas (MD iMAP)**, State of Maryland, MD iMAP.
+<https://mdgeodata.md.gov/imap/rest/services/BusinessEconomy/MD_IncentiveZones/FeatureServer>
+
+License: Provided as is. Publicly accessible and provided as is. Attribute the source to State of Maryland, MD iMAP. License terms are unverified; internal analysis only until confirmed.
+
+| Dataset | Key | Target table | Updates | Status | Quality notes |
+| --- | --- | --- | --- | --- | --- |
+| Opportunity Zone 2.0 | `md_opportunity_zone_2` | geo.designated_area | irregular | integrated |  |
+| Opportunity Zone 1.0 | `md_opportunity_zone_1` | geo.designated_area | irregular | integrated |  |
+| Enterprise Zone | `md_enterprise_zone` | geo.designated_area | irregular | integrated |  |
+| Enterprise Zone Focus Area | `md_enterprise_zone_focus_area` | geo.designated_area | irregular | integrated |  |
+| Sustainable Community | `md_sustainable_community` | geo.designated_area | irregular | integrated |  |
+| BRNI area | `md_brni_area` | geo.designated_area | irregular | integrated |  |
+| Arts & Entertainment District | `md_arts_entertainment_district` | geo.designated_area | irregular | integrated |  |
+
+## baltimore_chap
+
+**CHAP historic districts**, City of Baltimore CHAP.
+<https://services1.arcgis.com/43Lm3JYE3nM91DAF/arcgis/rest/services/CHAP/FeatureServer/0>
+
+License: Creative Commons Attribution 3.0 (CC BY 3.0). Attribute the source to City of Baltimore CHAP.
+
+| Dataset | Key | Target table | Updates | Status | Quality notes |
+| --- | --- | --- | --- | --- | --- |
+| CHAP historic district | `baltimore_chap_historic_district` | geo.designated_area | irregular | integrated |  |
+
+## baltimore_cad
+
+**Baltimore City Community Association Directory**, City of Baltimore.
+<https://cityservices.baltimorecity.gov/CAD/SearchAssociations.aspx>
+
+License: Not stated. UNVERIFIED. No license is stated; internal-analysis-only until the City's terms are confirmed. Contact information is excluded from storage.
+
+| Dataset | Key | Target table | Updates | Status | Quality notes |
+| --- | --- | --- | --- | --- | --- |
+| Community associations | `baltimore_community_associations` | civic.community_association | irregular | integrated |  |
+
+## bls
+
+**Quarterly Census of Employment and Wages and Local Area Unemployment Statistics**, U.S. Bureau of Labor Statistics.
+<https://www.bls.gov/data/>
+
+License: U.S. Government work (public domain). Public domain under 17 U.S.C. 105; attribution to the U.S. Bureau of Labor Statistics.
+
+| Dataset | Key | Target table | Updates | Status | Quality notes |
+| --- | --- | --- | --- | --- | --- |
+| Quarterly Census of Employment and Wages | `bls_qcew` | econ.qcew | quarterly | integrated |  |
+| QCEW industry titles | `bls_qcew_industry_titles` | econ.qcew_industry_title | irregular | integrated |  |
+| Local Area Unemployment Statistics | `bls_laus` | econ.laus | monthly | integrated |  |

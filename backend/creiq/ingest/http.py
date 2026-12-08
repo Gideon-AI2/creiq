@@ -59,3 +59,19 @@ def get_json(url: str, params: dict | None = None) -> dict:
                 raise
             time.sleep(2**attempt)
     raise AssertionError("unreachable")
+
+
+def post_json(url: str, payload: dict) -> dict:
+    """POST a JSON request to an API that accepts public, keyless queries."""
+    for attempt in range(5):
+        try:
+            with _client(120) as client:
+                response = client.post(url, json=payload)
+                response.raise_for_status()
+                return response.json()
+        except (httpx.TransportError, httpx.HTTPStatusError, ValueError) as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if attempt == 4 or (status is not None and status not in _RETRY_STATUS):
+                raise
+            time.sleep(2**attempt)
+    raise AssertionError("unreachable")
