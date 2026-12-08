@@ -145,9 +145,9 @@ under CC BY 3.0. Invalid polygon geometry is repaired and reduced to multipolygo
 
 The Community Association Directory is exported through its WebForms postback. Its stable source
 identifier is the MD5 of the uppercased, trimmed organization name and address plus the trimmed ZIP.
-Only organization fields are retained; contact details are excluded. Parcel matches use the
-organization boundary description and the parcel's neighborhood name. The source does not state a
-license, so its use is internal-only pending confirmation.
+Only organization fields are retained; contact details are excluded. Association matching is a
+best-effort text match on the parcel's neighborhood name against association names or boundary
+descriptions. The source does not state a license, so its use is internal-only pending confirmation.
 
 ## County economy (BLS)
 

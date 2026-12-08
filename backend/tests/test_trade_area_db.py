@@ -166,6 +166,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+        conn.execute(
+            "UPDATE property.parcel SET neighborhood_name = 'Highlandtown' WHERE parcel_id = %s",
+            (parcel_id_2,),
+        )
         no_history_parcel_id = conn.execute(
             """
             INSERT INTO property.parcel (
@@ -225,6 +229,20 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                 'test-association', 'Harbor East Association', '1 Harbor Street', 'Baltimore', 'MD',
                 '21201', 'https://example.org', ARRAY['4', '14'], 'Residential', 'Harbor East',
                 current_date, %s
+            )
+            """,
+            (run.ingestion_run_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO civic.community_association (
+                source_record_id, name, address, city, state, zip, website, council_districts,
+                community_category, boundary_description, source_last_update, ingestion_run_id
+            )
+            VALUES (
+                'test-highlandtown-association', 'Highlandtown Community Association', '2 East Ave',
+                'Baltimore', 'MD', '21224', 'https://highlandtown.example.org', ARRAY['1'],
+                'Residential', 'Eastern Avenue to Lombard Street', current_date, %s
             )
             """,
             (run.ingestion_run_id,),
@@ -341,6 +359,11 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert placeholder_sale["deed_parcel_count"] == 1
     assert placeholder_sale["deed_total_price"] == pytest.approx(100000)
     detail_2 = parcel_detail(conn, parcel_id_2)
+    assert detail_2["community_associations"] == [{
+        "name": "Highlandtown Community Association",
+        "community_category": "Residential",
+        "website": "https://highlandtown.example.org",
+    }]
     placeholder_sale_2 = next(sale for sale in detail_2["sales"] if sale["sale_number"] == 2)
     assert placeholder_sale_2["deed_parcel_count"] == 1
     assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)

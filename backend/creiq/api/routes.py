@@ -386,7 +386,10 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         JOIN property.parcel p ON p.parcel_id = %s
         WHERE p.neighborhood_name IS NOT NULL
           AND length(btrim(p.neighborhood_name)) >= 4
-          AND ca.boundary_description ILIKE '%%' || p.neighborhood_name || '%%'
+          AND (
+              ca.boundary_description ILIKE '%%' || p.neighborhood_name || '%%'
+              OR ca.name ILIKE '%%' || p.neighborhood_name || '%%'
+          )
         ORDER BY ca.name
         LIMIT 10
         """,
