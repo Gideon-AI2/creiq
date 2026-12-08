@@ -19,6 +19,7 @@ from creiq.owner import classify_owner
         ("FEDERAL NATIONAL MORTGAGE ASSOCIATION (FANNIE MAE)", "corporation"),
         ("ASSOCIATED SULPICIANS OF THE UNITED STATES", "individual"),
         ("BEST PLACE (UNITED STATES) LIMITED PARTNERSHIP", "corporation"),
+        ("MDP LIMITED LIABILITY PARTNERSHIP", "corporation"),
         ("ABC L.L.C.", "llc"),
         ("XYZ LLC THE", "llc"),
         ("HARBOR VIEW L.P.", "corporation"),
@@ -38,6 +39,13 @@ from creiq.owner import classify_owner
         ("", "unknown"),
         ("  ", "unknown"),
         (None, "unknown"),
+        ("UNKNOWN", "unknown"),
+        ("OWNER UNKNOWN", "unknown"),
+        ("UNKNOWN OWNER", "unknown"),
+        ("unknown.", "unknown"),
+        ("Owner, Unknown", "unknown"),
+        ("UNKNOWN, OWNER", "unknown"),
+        ("UNKNOWN PROPERTIES LLC", "llc"),
     ],
 )
 def test_classify_owner(name, expected):

@@ -14,7 +14,8 @@ _OWNER_CLASSES = (
     )),
     ("corporation", re.compile(
         r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|NATIONAL ASSOCIATION|"
-        r"INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|BANK OF|"
+        r"INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
+        r"LIMITED LIABILITY PARTNERSHIP|BANK OF|"
         r"L\.?\s?L\.?\s?L\.?\s?P\.?|L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|"
         r"INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)|"
         r"\bBANK(?:,?\s+(?:NATIONAL ASSOCIATION|N\.?\s?A\.?))?\s*$|"
@@ -31,6 +32,9 @@ _OWNER_CLASSES = (
 
 def classify_owner(name: str | None) -> str:
     if name is None or not name.strip():
+        return "unknown"
+    normalized_name = " ".join(re.sub(r"[^\w\s]|_", "", name).split()).casefold()
+    if normalized_name in {"unknown", "owner unknown", "unknown owner"}:
         return "unknown"
     for owner_type, pattern in _OWNER_CLASSES:
         if pattern.search(name):
