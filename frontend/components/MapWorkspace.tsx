@@ -94,8 +94,15 @@ export function MapWorkspace() {
       else if (Array.isArray(c)) c.forEach(visit);
     };
     visit((summary.area.geometry as { coordinates: unknown }).coordinates);
-    const view = map.getBounds();
-    if (!bounds.isEmpty() && !(view.contains(bounds.getSouthWest()) && view.contains(bounds.getNorthEast()))) {
+    if (bounds.isEmpty()) return;
+    // Tested in screen space: on a rotated map getBounds() also encloses off-screen ground.
+    const { clientWidth, clientHeight } = map.getContainer();
+    const corners = [bounds.getSouthWest(), bounds.getSouthEast(), bounds.getNorthEast(), bounds.getNorthWest()];
+    const visible = corners.every((corner) => {
+      const { x, y } = map.project(corner);
+      return x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight;
+    });
+    if (!visible) {
       map.fitBounds(bounds, { padding: 40, maxZoom: map.getZoom() });
     }
   }, [summary]);
