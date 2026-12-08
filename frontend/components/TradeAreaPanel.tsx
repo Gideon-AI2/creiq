@@ -148,6 +148,31 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
           </tbody>
         </table>
       )}
+      {parcels.by_owner_type && parcels.by_owner_type.length > 0 && (
+        <>
+          <h4>Parcels by owner type</h4>
+          <table className="parcel-owner-table">
+            <thead>
+              <tr>
+                <th scope="col">Owner type</th>
+                <th scope="col">Parcels</th>
+                <th scope="col">Assessed value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {parcels.by_owner_type.map((owner) => (
+                <tr key={owner.owner_type}>
+                  <th scope="row">{owner.owner_type === "llc"
+                    ? "LLC"
+                    : owner.owner_type[0].toUpperCase() + owner.owner_type.slice(1)}</th>
+                  <td>{formatValue(owner.parcels, "count")}</td>
+                  <td>{formatValue(owner.assessed_value, "usd")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <h3>Designations</h3>
       {summary.designations.length === 0 ? (

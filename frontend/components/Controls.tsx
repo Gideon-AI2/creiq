@@ -1,6 +1,6 @@
 "use client";
 
-import type { Category, GeographyType } from "@/lib/api";
+import type { Category, GeographyType, ParcelOwnerType } from "@/lib/api";
 import { formatCompact } from "@/lib/format";
 import {
   CHOROPLETH_COLORS,
@@ -15,6 +15,7 @@ export interface LayerState {
   businesses: boolean;
   group: string;
   parcels: boolean;
+  ownerType: "all" | ParcelOwnerType;
   designatedAreas: boolean;
   designatedAreaProgram: string;
   tool: "radius" | "area";
@@ -50,6 +51,16 @@ const DESIGNATED_AREA_PROGRAMS = [
   ["md_arts_entertainment_district", "Arts & Entertainment District"],
   ["baltimore_chap_historic_district", "CHAP historic district"],
 ] as const;
+const OWNER_TYPES: { value: "all" | ParcelOwnerType; label: string }[] = [
+  { value: "all", label: "All owner types" },
+  { value: "government", label: "Government" },
+  { value: "llc", label: "LLC" },
+  { value: "corporation", label: "Corporation" },
+  { value: "institution", label: "Institution" },
+  { value: "trust", label: "Trust" },
+  { value: "individual", label: "Individual" },
+  { value: "unknown", label: "Unknown" },
+];
 
 interface Props {
   layers: LayerState;
@@ -147,6 +158,18 @@ export function Controls({ layers, onChange, types, groups, colors, breaks, vari
         <label className="check">
           <input type="checkbox" checked={layers.parcels} onChange={(e) => set({ parcels: e.target.checked })} />
           Parcels
+        </label>
+        <label>
+          Owner type
+          <select
+            value={layers.ownerType}
+            disabled={!layers.parcels}
+            onChange={(e) => set({ ownerType: e.target.value as LayerState["ownerType"] })}
+          >
+            {OWNER_TYPES.map((ownerType) => (
+              <option key={ownerType.value} value={ownerType.value}>{ownerType.label}</option>
+            ))}
+          </select>
         </label>
         {layers.parcels && !parcelsVisible && (
           <p className="note">Zoom in to level {PARCEL_MIN_ZOOM} to see parcels.</p>

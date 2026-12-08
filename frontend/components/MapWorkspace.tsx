@@ -32,6 +32,12 @@ function row(label: string, value: string | number | null | undefined) {
   return tr;
 }
 
+function appendOwner(root: HTMLElement, ownerName: string | null) {
+  const ownerRow = row("Owner", ownerName);
+  const table = root.querySelector("table");
+  if (ownerRow && table) table.prepend(ownerRow);
+}
+
 /** Popup content is built with textContent because names and addresses come from open data. */
 function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], footer: string) {
   const root = document.createElement("div");
@@ -215,7 +221,7 @@ export function MapWorkspace() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [layers, setLayers] = useState<LayerState>({
     geographyType: "tract", variable: "median_household_income", businesses: true, group: "", parcels: true,
-    designatedAreas: false, designatedAreaProgram: "", tool: "radius", radiusMiles: 1,
+    ownerType: "all", designatedAreas: false, designatedAreaProgram: "", tool: "radius", radiusMiles: 1,
   });
   const [breaks, setBreaks] = useState<number[]>([]);
   const [zoom, setZoom] = useState(11);
@@ -322,6 +328,7 @@ export function MapWorkspace() {
         if (Number.isSafeInteger(parcelId)) {
           api.parcel(parcelId).then((detail) => {
             if (!popup.isOpen()) return;
+            appendOwner(content, detail.owner_name);
             appendDesignations(content, detail.designations);
             appendCommunityAssociations(content, detail.community_associations);
             appendSalesHistory(
@@ -458,7 +465,11 @@ export function MapWorkspace() {
       }
       const b = map.getBounds();
       api
-        .parcels([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], controller.signal)
+        .parcels(
+          [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+          layers.ownerType === "all" ? undefined : layers.ownerType,
+          controller.signal,
+        )
         .then((data) => setData(map, "parcels", data))
         .catch((e: Error) => {
           if (e.name !== "AbortError") setData(map, "parcels", EMPTY);
@@ -470,7 +481,7 @@ export function MapWorkspace() {
       controller.abort();
       map.off("moveend", load);
     };
-  }, [ready, layers.parcels]);
+  }, [ready, layers.parcels, layers.ownerType]);
 
   const onSearchSelect = (hit: SearchHit) => {
     mapRef.current?.flyTo({ center: [hit.lon, hit.lat], zoom: hit.kind === "geography" ? 13 : 17 });
