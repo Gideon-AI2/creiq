@@ -30,6 +30,14 @@ def _deal_values(payload: DealWrite) -> tuple[str, int | None, Jsonb]:
     return payload.name, payload.parcel_id, Jsonb(payload.inputs.model_dump(mode="json"))
 
 
+def _validate_parcel(conn: psycopg.Connection, parcel_id: int | None) -> None:
+    if parcel_id is not None and conn.execute(
+        "SELECT 1 FROM property.parcel WHERE parcel_id = %s",
+        (parcel_id,),
+    ).fetchone() is None:
+        raise HTTPException(422, f"parcel {parcel_id} not found")
+
+
 @router.get("/template")
 def template() -> dict:
     try:
@@ -60,6 +68,7 @@ def list_deals(conn: Conn) -> list[dict]:
 @router.post("/deals")
 def create_deal(conn: Conn, payload: DealWrite) -> dict:
     name, parcel_id, inputs = _deal_values(payload)
+    _validate_parcel(conn, parcel_id)
     row = conn.execute(
         """
         INSERT INTO underwriting.deal (name, parcel_id, inputs)
@@ -88,6 +97,7 @@ def get_deal(conn: Conn, deal_id: int) -> dict:
 @router.put("/deals/{deal_id}")
 def update_deal(conn: Conn, deal_id: int, payload: DealWrite) -> dict:
     name, parcel_id, inputs = _deal_values(payload)
+    _validate_parcel(conn, parcel_id)
     row = conn.execute(
         """
         UPDATE underwriting.deal

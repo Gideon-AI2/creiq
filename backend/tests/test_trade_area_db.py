@@ -693,3 +693,37 @@ def test_underwriting_persistence_and_site_never_expose_party_names(conn):
         return set()
 
     assert not {"owner_name", "owner_mailing_address", "grantee", "grantor"} & response_keys(response)
+
+
+def test_underwriting_deals_reject_missing_parcel_references(conn):
+    from fastapi import HTTPException
+
+    from creiq.api.underwriting import DealWrite, create_deal, delete_deal, update_deal
+    from creiq.underwriting.inputs import DealInputs
+
+    sample_path = Path(__file__).resolve().parents[2] / "data" / "underwriting" / "sample_deal.json"
+    inputs = DealInputs.model_validate_json(sample_path.read_text(encoding="utf-8"))
+    missing_parcel_id = conn.execute(
+        "SELECT COALESCE(max(parcel_id), 0) + 1 AS parcel_id FROM property.parcel"
+    ).fetchone()["parcel_id"]
+    invalid_payload = DealWrite(
+        name="Missing parcel test deal",
+        parcel_id=missing_parcel_id,
+        inputs=inputs,
+    )
+
+    with pytest.raises(HTTPException) as create_error:
+        create_deal(conn, invalid_payload)
+    assert create_error.value.status_code == 422
+    assert create_error.value.detail == f"parcel {missing_parcel_id} not found"
+
+    created = create_deal(
+        conn,
+        DealWrite(name="Unlinked test deal", parcel_id=None, inputs=inputs),
+    )
+    with pytest.raises(HTTPException) as update_error:
+        update_deal(conn, created["deal_id"], invalid_payload)
+    assert update_error.value.status_code == 422
+    assert update_error.value.detail == f"parcel {missing_parcel_id} not found"
+    delete_deal(conn, created["deal_id"])
+    conn.commit()
