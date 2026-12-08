@@ -201,6 +201,35 @@ def test_underwriting_calculation_invariants():
     assert len(result["pro_forma"]["years"]) == 11
 
 
+def test_pct_trade_budget_order_does_not_change_tdc():
+    input_data = _inputs().model_dump(mode="json")
+    input_data["budget"].append(
+        {
+            "wbs": "3.4",
+            "name": "Additional contractor fee",
+            "category": "hard",
+            "timing": "S",
+            "basis": "pct_trade",
+            "rate": 0.08,
+            "in_trade_base": True,
+        }
+    )
+    trade_indices = [
+        index for index, line in enumerate(input_data["budget"]) if line["basis"] == "pct_trade"
+    ]
+    ordered = run(DealInputs.model_validate(input_data))
+
+    input_data["budget"][trade_indices[0]], input_data["budget"][trade_indices[1]] = (
+        input_data["budget"][trade_indices[1]],
+        input_data["budget"][trade_indices[0]],
+    )
+    swapped = run(DealInputs.model_validate(input_data))
+
+    assert ordered["summary"]["tdc"] == pytest.approx(swapped["summary"]["tdc"])
+    ordered_trade_lines = [line for line in ordered["budget"]["lines"] if line["basis"] == "pct_trade"]
+    assert ordered_trade_lines[0]["qty"] == pytest.approx(ordered_trade_lines[1]["qty"])
+
+
 def test_nmtc_credit_schedule_and_net_tdc():
     result = run(_inputs(nmtc_enabled=True))
     assert len(result["nmtc"]["schedule"]) == 7

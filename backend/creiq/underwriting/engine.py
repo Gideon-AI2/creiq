@@ -81,12 +81,7 @@ def _line_qty_rate(
     if basis == "pct_hard":
         return subtotals.get("hard", 0.0), line.rate or 0.0
     if basis == "pct_trade":
-        trade_base = sum(
-            subtotal["amount"]
-            for subtotal in subtotals.get("hard_lines", [])
-            if subtotal["in_trade_base"]
-        )
-        return trade_base, line.rate or 0.0
+        return subtotals.get("trade_base", 0.0), line.rate or 0.0
     if basis == "pct_soft":
         return subtotals.get("soft", 0.0), line.rate or 0.0
     if basis == "pct_hard_soft_ffe":
@@ -152,6 +147,9 @@ def _budget(inputs: DealInputs, program: dict) -> tuple[dict, float, float, floa
         amount = qty * rate
         resolved[line.wbs] = {"line": line, "qty": qty, "rate": rate, "amount": amount}
         subtotals["hard_lines"].append({"amount": amount, "in_trade_base": line.in_trade_base})
+    subtotals["trade_base"] = sum(
+        row["amount"] for row in subtotals["hard_lines"] if row["in_trade_base"]
+    )
     for line in hard_lines:
         if line.basis == "pct_trade":
             qty, rate = _line_qty_rate(line, inputs, program, subtotals)
