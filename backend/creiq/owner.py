@@ -3,8 +3,9 @@ import re
 _OWNER_CLASSES = (
     ("government", re.compile(
         r"^\s*(?:UNITED STATES|SECRETARY OF|DEPARTMENT OF)\b|"
-        r"\b(?:MAYOR AND CITY COUNCIL|CITY OF BALTIMORE|STATE OF MARYLAND|"
-        r"HOUSING AUTHORITY|HOUSING COMMISSION|BOARD OF EDUCATION|COUNTY COMMISSIONERS)\b",
+        r"\b(?:MAYOR AND (?:CITY )?COUNCIL|CITY OF BALTIMORE|STATE OF MARYLAND|"
+        r"HOUSING AUTHORITY|HOUSING COMMISSION|BOARD OF EDUCATION|BOARD OF SCHOOL COMMISSIONERS|"
+        r"COUNTY COMMISSIONERS)\b",
         re.IGNORECASE,
     )),
     ("llc", re.compile(
@@ -13,10 +14,11 @@ _OWNER_CLASSES = (
     )),
     ("corporation", re.compile(
         r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|NATIONAL ASSOCIATION|"
-        r"INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
+        r"INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|BANK OF|"
         r"L\.?\s?L\.?\s?L\.?\s?P\.?|L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|"
         r"INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)|"
-        r"\bBANK(?:,?\s+(?:NATIONAL ASSOCIATION|N\.?\s?A\.?))?\s*$",
+        r"\bBANK(?:,?\s+(?:NATIONAL ASSOCIATION|N\.?\s?A\.?))?\s*$|"
+        r"\bN\.\s?A\.?\s*$",
         re.IGNORECASE,
     )),
     ("institution", re.compile(
