@@ -1,0 +1,215 @@
+{
+  "name": "Example Avenue Mixed-Use",
+  "address": "100 Example Avenue, Baltimore, MD",
+  "parcel_id": null,
+  "program": {
+    "gsf": 100000,
+    "covered_parking_sf": 5000
+  },
+  "timing": {
+    "start_date": "2025-03-31",
+    "construction_months": 18,
+    "sale_year": 5
+  },
+  "unit_mix": [
+    {
+      "name": "One Bedroom",
+      "bed_type": "1-BR",
+      "beds_per_unit": 1,
+      "units": 80,
+      "nsf_per_unit": 700,
+      "monthly_rent": 1850
+    }
+  ],
+  "retail_bays": [
+    {
+      "suite": "R-101",
+      "tenant": "Example Cafe",
+      "sf": 2000,
+      "rent_psf": 32,
+      "term_years": 10,
+      "escalation": 0.025,
+      "ti_psf": 45,
+      "lc_rate": 0.05
+    },
+    {
+      "suite": "R-102",
+      "tenant": "Example Market",
+      "sf": 2000,
+      "rent_psf": 30,
+      "term_years": 10,
+      "escalation": 0.025,
+      "ti_psf": 40,
+      "lc_rate": 0.05
+    },
+    {
+      "suite": "R-103",
+      "tenant": "Example Studio",
+      "sf": 2000,
+      "rent_psf": 28,
+      "term_years": 7,
+      "escalation": 0.02,
+      "ti_psf": 35,
+      "lc_rate": 0.045
+    },
+    {
+      "suite": "R-104",
+      "tenant": "Example Services",
+      "sf": 2000,
+      "rent_psf": 30,
+      "term_years": 7,
+      "escalation": 0.02,
+      "ti_psf": 35,
+      "lc_rate": 0.045
+    }
+  ],
+  "parking": [
+    {
+      "name": "Hourly visitor parking",
+      "spaces": 20,
+      "rate": 6,
+      "basis": "hourly",
+      "paid_hours_per_day": 9,
+      "periods_per_year": 365,
+      "vacancy_year1": 0.25,
+      "vacancy_stabilized": 0.12
+    },
+    {
+      "name": "Monthly resident parking",
+      "spaces": 10,
+      "rate": 150,
+      "basis": "monthly",
+      "periods_per_year": 12,
+      "vacancy_year1": 0.1,
+      "vacancy_stabilized": 0.05
+    }
+  ],
+  "revenue": {
+    "income_escalation": 0.03,
+    "res_vacancy_year1": 0.07,
+    "res_vacancy_stabilized": 0.03,
+    "res_collection_loss": 0.005,
+    "retail_vacancy_year1": 0.45,
+    "retail_vacancy_stabilized": 0.05,
+    "other_income_per_unit": 240
+  },
+  "opex": {
+    "expense_escalation": 0.025,
+    "payroll_per_unit": 1400,
+    "repairs_per_unit": 325,
+    "turnover_per_unit": 350,
+    "contract_services_per_unit": 425,
+    "utilities_per_unit": 850,
+    "ga_per_unit": 325,
+    "insurance_res_per_unit": 675,
+    "insurance_retail_psf": 0.8,
+    "retail_cam_psf": 2.75,
+    "marketing_initial": 30000,
+    "marketing_after": 12000,
+    "marketing_stepdown_year": 3,
+    "management_fee_pct": 0.03,
+    "management_fee_recovery_share": 1,
+    "parking_opex_pct": 0.1,
+    "parking_tax_pct": 0.2,
+    "reserves_per_unit": 300
+  },
+  "taxes": {
+    "city_rate": 0.02248,
+    "state_rate": 0.00112,
+    "assessment_ratio_of_tdc": 0.75,
+    "predevelopment_assessed_value": 2600000,
+    "abatement_pct": 0.7,
+    "abatement_years": 10
+  },
+  "acquisition": {
+    "land_price": 3500000,
+    "state_transfer_rate": 0.005,
+    "city_transfer_rate": 0.015,
+    "recordation_rate": 0.01,
+    "yield_surcharge_transfer": 0.4,
+    "yield_surcharge_recordation": 0.15,
+    "yield_threshold": 1000000,
+    "buyer_share_taxes": 0.5,
+    "brokerage_pct": 0.045,
+    "buyer_share_brokerage": 0.25
+  },
+  "construction_loan": {
+    "ltc": 0.65,
+    "index_rate": 0.04,
+    "spread": 0.0325,
+    "origination_fee": 0.01,
+    "avg_outstanding": 0.35
+  },
+  "permanent_loan": {
+    "index_rate": 0.0485,
+    "spread": 0.0175,
+    "amort_years": 30,
+    "io_years": 1,
+    "max_ltv": 0.65,
+    "min_dscr": 1.25,
+    "min_debt_yield": 0.08,
+    "cost_pct": 0.01
+  },
+  "valuation": {
+    "stabilized_cap": 0.06,
+    "exit_cap": 0.0625,
+    "cost_of_sale": 0.03,
+    "credit_discount_rate": 0.07,
+    "target_profit_on_cost": 0.15
+  },
+  "nmtc": {
+    "enabled": false,
+    "qei": 0,
+    "rates": [0, 0, 0, 0, 0, 0, 0],
+    "share_counted": 0,
+    "transaction_costs": 0,
+    "qei_month": 0
+  },
+  "guidance": {
+    "tdc_low": 20000000,
+    "tdc_high": 50000000,
+    "cost_floor_psf": 150
+  },
+  "budget": [
+    {"wbs": "1.1", "name": "Land purchase", "category": "acquisition", "timing": "C", "basis": "purchase_price"},
+    {"wbs": "1.2", "name": "Title and escrow", "category": "acquisition", "timing": "C", "basis": "pct_price", "rate": 0.005},
+    {"wbs": "1.3", "name": "Transfer and recordation taxes", "category": "acquisition", "timing": "C", "basis": "transfer_taxes"},
+    {"wbs": "1.4", "name": "Buyer brokerage", "category": "acquisition", "timing": "C", "basis": "brokerage"},
+    {"wbs": "1.5", "name": "Acquisition legal", "category": "acquisition", "timing": "C", "basis": "lump_sum", "qty": 1, "rate": 65000},
+    {"wbs": "2.1", "name": "Architecture and engineering", "category": "soft", "timing": "L", "basis": "lump_sum", "qty": 1, "rate": 850000},
+    {"wbs": "2.2", "name": "Design coordination", "category": "soft", "timing": "L", "basis": "per_gsf", "rate": 1.75},
+    {"wbs": "2.3", "name": "Owner project management", "category": "soft", "timing": "L", "basis": "per_unit", "rate": 1800},
+    {"wbs": "2.4", "name": "Retail leasing legal", "category": "soft", "timing": "E", "basis": "per_retail_sf", "rate": 3.5},
+    {"wbs": "2.5", "name": "Construction administration", "category": "soft", "timing": "L", "basis": "per_month", "rate": 8500},
+    {"wbs": "2.6", "name": "Real estate taxes during construction", "category": "soft", "timing": "L", "basis": "re_tax_during_construction"},
+    {"wbs": "2.7", "name": "Retail leasing commissions", "category": "soft", "timing": "E", "basis": "retail_lc"},
+    {"wbs": "2.8", "name": "Acquisition due diligence", "category": "soft", "timing": "C", "basis": "pct_price", "rate": 0.003},
+    {"wbs": "2.9", "name": "Environmental and geotechnical", "category": "soft", "timing": "C", "basis": "per_gsf", "rate": 0.35},
+    {"wbs": "2.10", "name": "Marketing and lease-up", "category": "soft", "timing": "L", "basis": "lump_sum", "qty": 1, "rate": 125000},
+    {"wbs": "2.11", "name": "Insurance and consultants", "category": "soft", "timing": "L", "basis": "per_unit", "rate": 450},
+    {"wbs": "2.12", "name": "Retail utility coordination", "category": "soft", "timing": "E", "basis": "per_retail_sf", "rate": 1.25},
+    {"wbs": "2.13", "name": "Survey and civil review", "category": "soft", "timing": "C", "basis": "lump_sum", "qty": 1, "rate": 95000},
+    {"wbs": "2.14", "name": "Affordable housing compliance", "category": "soft", "timing": "L", "basis": "per_unit", "rate": 550},
+    {"wbs": "3.1", "name": "Building shell", "category": "hard", "timing": "S", "basis": "per_gsf", "rate": 118},
+    {"wbs": "3.2", "name": "Mechanical and electrical", "category": "hard", "timing": "S", "basis": "per_gsf", "rate": 34},
+    {"wbs": "3.3", "name": "Site and utility work", "category": "hard", "timing": "S", "basis": "per_gsf", "rate": 14},
+    {"wbs": "3.4", "name": "Elevators and vertical transport", "category": "hard", "timing": "E", "basis": "per_unit", "rate": 6200},
+    {"wbs": "3.5", "name": "Fire protection and controls", "category": "hard", "timing": "S", "basis": "lump_sum", "qty": 1, "rate": 950000},
+    {"wbs": "3.6", "name": "Retail tenant improvements", "category": "hard", "timing": "E", "basis": "retail_ti", "in_trade_base": false},
+    {"wbs": "3.7", "name": "General contractor overhead and profit", "category": "hard", "timing": "S", "basis": "pct_trade", "rate": 0.05, "in_trade_base": false},
+    {"wbs": "3.8", "name": "Landscaping and public realm", "category": "hard", "timing": "E", "basis": "per_gsf", "rate": 5.5},
+    {"wbs": "3.9", "name": "Retail demising and finishes", "category": "hard", "timing": "E", "basis": "per_retail_sf", "rate": 22},
+    {"wbs": "4.1", "name": "Residential appliance package", "category": "ffe", "timing": "E", "basis": "per_unit", "rate": 2200},
+    {"wbs": "4.2", "name": "Common-area furniture and equipment", "category": "ffe", "timing": "E", "basis": "lump_sum", "qty": 1, "rate": 180000},
+    {"wbs": "5.1", "name": "Draw administration", "category": "financing", "timing": "L", "basis": "per_month", "rate": 2800},
+    {"wbs": "5.2", "name": "Lender legal and reports", "category": "financing", "timing": "C", "basis": "lump_sum", "qty": 1, "rate": 135000},
+    {"wbs": "5.3", "name": "Loan origination fee", "category": "financing", "timing": "C", "basis": "loan_origination"},
+    {"wbs": "5.4", "name": "Construction debt service reserve", "category": "financing", "timing": "C", "basis": "pct_loan", "rate": 0.004},
+    {"wbs": "5.5", "name": "Deed of trust recordation", "category": "financing", "timing": "C", "basis": "recordation_dot"},
+    {"wbs": "5.6", "name": "Construction-period interest", "category": "financing", "timing": "I", "basis": "construction_interest"},
+    {"wbs": "5.7", "name": "Predevelopment loan interest", "category": "financing", "timing": "C", "basis": "predevelopment_loan", "qty": 100000, "rate": 0.08},
+    {"wbs": "6.1", "name": "Hard-cost contingency", "category": "contingency", "timing": "S", "basis": "pct_hard", "rate": 0.05},
+    {"wbs": "6.2", "name": "Soft-cost contingency", "category": "contingency", "timing": "L", "basis": "pct_soft", "rate": 0.05},
+    {"wbs": "7.1", "name": "Developer fee", "category": "developer_fee", "timing": "L", "basis": "pct_hard_soft_ffe", "rate": 0.04}
+  ]
+}

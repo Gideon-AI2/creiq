@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -33,7 +34,9 @@ def conn():
     from alembic.config import Config
 
     with psycopg.connect(URL, autocommit=True) as admin:
-        admin.execute("DROP SCHEMA IF EXISTS civic, econ, demo, business, property, geo, meta CASCADE")
+        admin.execute(
+            "DROP SCHEMA IF EXISTS underwriting, civic, econ, demo, business, property, geo, meta CASCADE"
+        )
         admin.execute("DROP TABLE IF EXISTS alembic_version")
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", URL)
@@ -626,3 +629,101 @@ def test_trade_area_assessment_totals_are_null_when_all_values_are_missing(conn)
         "parcels": 1,
         "assessed_value": None,
     }]
+
+
+def test_underwriting_persistence_and_site_never_expose_party_names(conn):
+    from creiq.api.underwriting import DealWrite, create_deal, delete_deal, get_deal, site, update_deal
+    from creiq.underwriting.inputs import DealInputs
+
+    with ingestion_run(
+        conn, dataset_key="baltimore_parcels", coverage_key="county:24510",
+        geographic_coverage="test", vintage="2026", source_url="test://",
+    ) as run:
+        parcel_id = conn.execute(
+            """
+            INSERT INTO property.parcel (
+                jurisdiction_geoid, source_parcel_id, address, lot_area_sqm, geom, centroid,
+                assessed_land_value, assessed_improvement_value, owner_name, owner_entity_name, owner_type,
+                owner_mailing_address, ingestion_run_id
+            )
+            VALUES (
+                '24510', 'underwriting-site-pin', '5 N Calvert St', 500,
+                ST_Multi(ST_MakeEnvelope(-76.613, 39.29, -76.612, 39.291, 4326)),
+                ST_SetSRID(ST_MakePoint(-76.6125, 39.2905), 4326),
+                1200000, NULL,
+                'HARBOR EAST HOLDINGS LLC C/O Jane Doe', 'Harbor East Holdings LLC', 'llc',
+                '123 Private Mailing Address', %s
+            )
+            RETURNING parcel_id
+            """,
+            (run.ingestion_run_id,),
+        ).fetchone()["parcel_id"]
+    conn.commit()
+
+    sample_path = Path(__file__).resolve().parents[2] / "data" / "underwriting" / "sample_deal.json"
+    inputs = DealInputs.model_validate_json(sample_path.read_text(encoding="utf-8"))
+    payload = DealWrite(name="Persistence test deal", parcel_id=parcel_id, inputs=inputs)
+    created = create_deal(conn, payload)
+    saved = get_deal(conn, created["deal_id"])
+    assert saved["name"] == payload.name
+    assert saved["parcel_id"] == parcel_id
+    assert saved["inputs"]["name"] == inputs.name
+
+    updated = update_deal(conn, created["deal_id"], payload.model_copy(update={"name": "Updated test deal"}))
+    assert updated == {"deal_id": created["deal_id"]}
+    assert get_deal(conn, created["deal_id"])["name"] == "Updated test deal"
+    assert delete_deal(conn, created["deal_id"]) == {"deal_id": created["deal_id"], "deleted": True}
+
+    response = site(conn, parcel_id)
+    assert response["parcel"]["owner_type"] == "llc"
+    assert response["parcel"]["owner_entity_name"] == "Harbor East Holdings LLC"
+    assert response["parcel"]["assessed_total_value"] == 1200000
+    detail = parcel_detail(conn, parcel_id)
+    assert response["parcel"]["history_loaded"] == detail["history_loaded"]
+    assert response["parcel"]["history_partial"] == detail["history_partial"]
+    response_json = json.dumps(response, default=str)
+    assert "Jane Doe" not in response_json
+    assert "123 Private Mailing Address" not in response_json
+
+    def response_keys(value):
+        if isinstance(value, dict):
+            return set(value) | set().union(*(response_keys(child) for child in value.values()))
+        if isinstance(value, list):
+            return set().union(*(response_keys(child) for child in value))
+        return set()
+
+    assert not {"owner_name", "owner_mailing_address", "grantee", "grantor"} & response_keys(response)
+
+
+def test_underwriting_deals_reject_missing_parcel_references(conn):
+    from fastapi import HTTPException
+
+    from creiq.api.underwriting import DealWrite, create_deal, delete_deal, update_deal
+    from creiq.underwriting.inputs import DealInputs
+
+    sample_path = Path(__file__).resolve().parents[2] / "data" / "underwriting" / "sample_deal.json"
+    inputs = DealInputs.model_validate_json(sample_path.read_text(encoding="utf-8"))
+    missing_parcel_id = conn.execute(
+        "SELECT COALESCE(max(parcel_id), 0) + 1 AS parcel_id FROM property.parcel"
+    ).fetchone()["parcel_id"]
+    invalid_payload = DealWrite(
+        name="Missing parcel test deal",
+        parcel_id=missing_parcel_id,
+        inputs=inputs,
+    )
+
+    with pytest.raises(HTTPException) as create_error:
+        create_deal(conn, invalid_payload)
+    assert create_error.value.status_code == 422
+    assert create_error.value.detail == f"parcel {missing_parcel_id} not found"
+
+    created = create_deal(
+        conn,
+        DealWrite(name="Unlinked test deal", parcel_id=None, inputs=inputs),
+    )
+    with pytest.raises(HTTPException) as update_error:
+        update_deal(conn, created["deal_id"], invalid_payload)
+    assert update_error.value.status_code == 422
+    assert update_error.value.detail == f"parcel {missing_parcel_id} not found"
+    delete_deal(conn, created["deal_id"])
+    conn.commit()
