@@ -134,7 +134,10 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
 }
 
 /** Says when a dataset is missing for all or part of the area, so an absent count is not read as zero. */
-function CoverageNote({ ratio, what }: { ratio: number; what: string }) {
+function CoverageNote({ ratio, what }: { ratio: number | null; what: string }) {
+  if (ratio === null) {
+    return <p className="note">{what} is only partly loaded, so counts for this area may be incomplete.</p>;
+  }
   if (ratio >= 0.99) return null;
   if (ratio === 0) return <p className="note">{what} is not loaded for this area, so no counts are shown.</p>;
   return (

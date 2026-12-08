@@ -111,3 +111,15 @@ def test_area_outside_loaded_data_has_low_confidence_and_no_estimates(conn):
 def test_radius_limits(conn):
     with pytest.raises(trade_area.AreaError):
         trade_area.radius_area(conn, -76.6, 39.3, 10_000_000)
+
+
+def test_sample_load_has_unknown_coverage(conn):
+    with ingestion_run(
+        conn, dataset_key="baltimore_parcels", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2024", source_url="test://", parameters={"limit": 10},
+    ):
+        pass
+    area = trade_area.radius_area(conn, -76.615, 39.295, 200)
+    summary = trade_area.summarize(conn, area)
+    assert summary["parcels"]["coverage_ratio"] is None
+    assert summary["parcels"]["summary"]["parcels"] == 0

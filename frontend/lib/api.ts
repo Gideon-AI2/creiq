@@ -104,13 +104,13 @@ export interface TradeAreaSummary {
   estimates: Estimate[];
   derived: Record<string, number | null>;
   establishments: {
-    /** Share of the area where establishment data is loaded; total is null when it is 0. */
-    coverage_ratio: number;
+    /** Share of the area where establishment data is loaded: 0 gives a null total, null is unknown. */
+    coverage_ratio: number | null;
     total: number | null;
     groups: { group_key: string; name: string; establishments: number }[];
   };
   parcels: {
-    coverage_ratio: number;
+    coverage_ratio: number | null;
     summary: {
       parcels: number;
       vacant_lots: number;
