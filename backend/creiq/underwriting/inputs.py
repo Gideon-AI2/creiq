@@ -235,3 +235,17 @@ class DealInputs(InputModel):
                 raise ValueError(f"duplicate budget WBS: {line.wbs}")
             seen_wbs.add(line.wbs)
         return self
+
+    @model_validator(mode="after")
+    def validate_percentage_basis_dependencies(self):
+        allowed_categories = {
+            "pct_hard": {"soft", "ffe", "contingency", "developer_fee", "financing"},
+            "pct_trade": {"hard"},
+            "pct_soft": {"ffe", "contingency", "developer_fee", "financing"},
+            "pct_hard_soft_ffe": {"contingency", "developer_fee", "financing"},
+        }
+        for line in self.budget:
+            categories = allowed_categories.get(line.basis)
+            if categories is not None and line.category not in categories:
+                raise ValueError(f"budget line {line.wbs}: {line.basis} cannot use category {line.category}")
+        return self

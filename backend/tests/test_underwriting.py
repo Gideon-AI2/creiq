@@ -255,6 +255,30 @@ def test_duplicate_budget_wbs_returns_422_with_wbs():
     assert "1.1" in response.text
 
 
+@pytest.mark.parametrize(
+    ("basis", "category"),
+    [
+        ("pct_hard", "acquisition"),
+        ("pct_trade", "soft"),
+        ("pct_soft", "soft"),
+        ("pct_hard_soft_ffe", "ffe"),
+    ],
+)
+def test_percentage_basis_dependency_returns_422_with_wbs(basis, category):
+    from fastapi.testclient import TestClient
+
+    from creiq.api.main import app
+
+    input_data = _inputs().model_dump(mode="json")
+    input_data["budget"][0]["basis"] = basis
+    input_data["budget"][0]["category"] = category
+    input_data["budget"][0]["rate"] = 0.05
+    response = TestClient(app).post("/api/v1/underwriting/run", json=input_data)
+
+    assert response.status_code == 422
+    assert "1.1" in response.text
+
+
 def test_negative_permanent_loan_cashflow_is_floored_at_zero():
     debt = _debt(_inputs(), -100000, 50000000, 30000000)
 
