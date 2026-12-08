@@ -293,7 +293,7 @@ export function MapWorkspace() {
     map.on("zoom", () => setZoom(map.getZoom()));
     map.on("click", (event) => {
       const hits = map.queryRenderedFeatures(event.point, {
-        layers: ["establishments-circle", "parcels-fill", "designated-areas-fill", "boundaries-fill"],
+        layers: ["establishments-circle", "parcels-fill", "boundaries-fill"],
       });
       const top = hits.find((hit) => hit.layer.id === "parcels-fill") ?? hits[0];
       const p = top?.properties ?? {};
@@ -336,17 +336,6 @@ export function MapWorkspace() {
             popup.setLngLat(popup.getLngLat());
           }).catch(() => {});
         }
-        return;
-      }
-      if (top?.layer.id === "designated-areas-fill") {
-        const chap = p.program === "baltimore_chap_historic_district";
-        new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(
-          popupContent(
-            p.name || p.program_label || "Designated area",
-            [row("Program", p.program_label), row("Expires", p.expires_on)],
-            chap ? "Source: City of Baltimore CHAP" : "Source: State of Maryland, MD iMAP",
-          ),
-        ).addTo(map);
         return;
       }
       const current = layersRef.current;
