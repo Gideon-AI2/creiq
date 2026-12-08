@@ -104,6 +104,30 @@ th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--line
   text-align: right;
   white-space: nowrap;
 }
+.results .parcel-owner-table { table-layout: fixed; }
+.results .parcel-owner-table th:first-child,
+.results .parcel-owner-table td:first-child {
+  width: 30%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.results .parcel-owner-table th:nth-child(2),
+.results .parcel-owner-table td:nth-child(2) {
+  width: 20%;
+  text-align: right;
+  white-space: nowrap;
+}
+.results .parcel-owner-table th:last-child {
+  width: 50%;
+  text-align: right;
+  white-space: normal;
+}
+.results .parcel-owner-table td:last-child {
+  width: 50%;
+  text-align: right;
+  white-space: nowrap;
+}
 .sources { padding-left: 18px; margin: 4px 0; font-size: 12px; }
 
 .popup strong { display: block; margin-bottom: 4px; }

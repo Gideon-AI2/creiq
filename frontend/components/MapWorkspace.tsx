@@ -32,6 +32,12 @@ function row(label: string, value: string | number | null | undefined) {
   return tr;
 }
 
+function appendOwner(root: HTMLElement, ownerName: string | null) {
+  const ownerRow = row("Owner", ownerName);
+  const table = root.querySelector("table");
+  if (ownerRow && table) table.prepend(ownerRow);
+}
+
 /** Popup content is built with textContent because names and addresses come from open data. */
 function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], footer: string) {
   const root = document.createElement("div");
@@ -215,7 +221,7 @@ export function MapWorkspace() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [layers, setLayers] = useState<LayerState>({
     geographyType: "tract", variable: "median_household_income", businesses: true, group: "", parcels: true,
-    designatedAreas: false, designatedAreaProgram: "", tool: "radius", radiusMiles: 1,
+    ownerType: "all", designatedAreas: false, designatedAreaProgram: "", tool: "radius", radiusMiles: 1,
   });
   const [breaks, setBreaks] = useState<number[]>([]);
   const [zoom, setZoom] = useState(11);
@@ -322,6 +328,7 @@ export function MapWorkspace() {
         if (Number.isSafeInteger(parcelId)) {
           api.parcel(parcelId).then((detail) => {
             if (!popup.isOpen()) return;
+            appendOwner(content, detail.owner_name);
             appendDesignations(content, detail.designations);
             appendCommunityAssociations(content, detail.community_associations);
             appendSalesHistory(
@@ -409,7 +416,11 @@ export function MapWorkspace() {
     map.setLayoutProperty("establishments-circle", "visibility", layers.businesses ? "visible" : "none");
     map.setFilter("establishments-circle", layers.group ? ["==", ["get", "group_key"], layers.group] : null);
     map.setLayoutProperty("parcels-fill", "visibility", layers.parcels ? "visible" : "none");
-  }, [ready, layers.businesses, layers.group, layers.parcels]);
+    map.setFilter(
+      "parcels-fill",
+      layers.ownerType === "all" ? null : ["==", ["get", "owner_type"], layers.ownerType],
+    );
+  }, [ready, layers.businesses, layers.group, layers.parcels, layers.ownerType]);
 
   useEffect(() => {
     const map = mapRef.current;

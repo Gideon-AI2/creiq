@@ -28,8 +28,18 @@ export interface EstablishmentProps {
   address: string | null;
 }
 
+export type ParcelOwnerType =
+  | "government"
+  | "llc"
+  | "corporation"
+  | "institution"
+  | "trust"
+  | "individual"
+  | "unknown";
+
 export interface ParcelProps {
   source_parcel_id: string;
+  owner_type: ParcelOwnerType | null;
   address: string | null;
   use_group: string | null;
   zoning_code: string | null;
@@ -59,6 +69,7 @@ export interface CommunityAssociation {
 
 export interface ParcelDetail extends ParcelProps {
   id: number;
+  owner_name: string | null;
   designations: { program: string; program_label: string; name: string; expires_on: string | null }[];
   community_associations: CommunityAssociation[];
   history_loaded: {
@@ -163,6 +174,11 @@ export interface TradeAreaSummary {
   };
   parcels: {
     coverage_ratio: number | null;
+    by_owner_type: {
+      owner_type: ParcelOwnerType;
+      parcels: number;
+      assessed_value: number | null;
+    }[] | null;
     summary: {
       parcels: number;
       vacant_lots: number;
