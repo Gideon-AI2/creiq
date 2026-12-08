@@ -129,6 +129,9 @@ Permit counts include every matching permit, but declared-cost totals exclude co
 equal to $1,000,000,000 as likely entry errors. Raw values remain unchanged and parcel detail marks
 those records with `cost_implausible`.
 
+Repeated rows for one deed and parcel use the row with the highest sale number for deed aggregation.
+Market activity excludes future-dated sales and permits, and parcel detail sorts future-dated history after dated records.
+
 The database stores deed grantee and grantor names, but the API never serves them. CoDeMap publishes
 no license or terms of use; license status is unverified and raw records must not be redistributed.
 

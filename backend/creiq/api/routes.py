@@ -279,7 +279,8 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
             ) d
         ) deed ON s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
         WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
-        ORDER BY s.deed_date DESC NULLS LAST, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
+        ORDER BY (s.deed_date > current_date) NULLS LAST, s.deed_date DESC NULLS LAST,
+                 s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
         LIMIT 10
         """,
         key,
@@ -297,7 +298,7 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
                expiration_date, existing_use, proposed_use, reference_url
         FROM property.permit
         WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
-        ORDER BY issued_date DESC NULLS LAST, permit_id DESC
+        ORDER BY (issued_date > current_date) NULLS LAST, issued_date DESC NULLS LAST, permit_id DESC
         LIMIT 10
         """,
         key,

@@ -180,10 +180,12 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                  'ARMS LENGTH MULTIPLE', true, null, null, 'L1', 'F1', %s),
                 ('24510', 'sale-single', 'test-pin', 3, current_date - 10, 300000,
                  'ARMS LENGTH', true, null, null, 'L2', 'F2', %s),
+                ('24510', 'sale-future', 'test-pin', 5, current_date + 365, 999999,
+                 'ARMS LENGTH', true, null, null, 'L3', 'F3', %s),
                 ('24510', 'sale-old', 'test-pin', 4, current_date - 1500, 400000,
                  'ARMS LENGTH', true, null, null, null, null, %s)
             """,
-            (run.ingestion_run_id,) * 5,
+            (run.ingestion_run_id,) * 6,
         )
 
     with ingestion_run(
@@ -200,9 +202,10 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
                 ('24510', 'permit-1', 'test-pin', 'CASE-1', 'Building', 25000, current_date - 300, %s),
                 ('24510', 'permit-2', 'test-pin', 'CASE-2', 'Electrical', 4000, current_date - 120, %s),
                 ('24510', 'permit-bad', 'test-pin', 'CASE-BAD', 'Plumbing', 4439778693, current_date - 10, %s),
+                ('24510', 'permit-future', 'test-pin', 'CASE-FUTURE', 'Building', 100000, current_date + 365, %s),
                 ('24510', 'permit-old', 'test-pin', 'CASE-3', 'Building', 100000, current_date - 1500, %s)
             """,
-            (run.ingestion_run_id,) * 4,
+            (run.ingestion_run_id,) * 5,
         )
     conn.commit()
 
@@ -226,14 +229,15 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert permits["summary"]["implausible_cost_excluded"] == 1
     by_case_type = {item["case_type"]: item for item in permits["summary"]["by_case_type"]}
     assert set(by_case_type) == {"Building", "Electrical", "Plumbing"}
+    assert by_case_type["Building"]["permits"] == 1
     assert by_case_type["Building"]["declared_cost"] == pytest.approx(25000)
     assert by_case_type["Electrical"]["declared_cost"] == pytest.approx(4000)
     assert by_case_type["Plumbing"]["permits"] == 1
     assert by_case_type["Plumbing"]["declared_cost"] is None
 
     detail = parcel_detail(conn, parcel_id)
-    assert detail["sales_count"] == 4
-    assert detail["permits_count"] == 4
+    assert detail["sales_count"] == 5
+    assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
     assert "grantee" not in detail
     assert "grantor" not in detail
@@ -244,5 +248,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     old_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 4)
     assert old_sale["deed_parcel_count"] == 1
     assert old_sale["deed_total_price"] == pytest.approx(400000)
+    assert detail["sales"][-1]["sale_number"] == 5
+    assert detail["permits"][-1]["case_number"] == "CASE-FUTURE"
     bad_permit = next(permit for permit in detail["permits"] if permit["case_number"] == "CASE-BAD")
     assert bad_permit["cost_implausible"] is True

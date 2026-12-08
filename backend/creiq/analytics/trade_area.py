@@ -190,6 +190,7 @@ s AS (
     JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
     JOIN ta ON ST_Covers(ta.geom, p.centroid)
     WHERE s.deed_date >= (current_date - interval '36 months')::date
+      AND s.deed_date <= current_date
   ) s
   ORDER BY deed_key, s.source_parcel_id, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
 ),
@@ -216,6 +217,7 @@ FROM property.permit m
 JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
 JOIN ta ON ST_Covers(ta.geom, p.centroid)
 WHERE m.issued_date >= (current_date - interval '36 months')::date
+  AND m.issued_date <= current_date
 """
 
 _MARKET_PERMIT_TYPES_SQL = """
@@ -226,6 +228,7 @@ FROM property.permit m
 JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
 JOIN ta ON ST_Covers(ta.geom, p.centroid)
 WHERE m.issued_date >= (current_date - interval '36 months')::date
+  AND m.issued_date <= current_date
 GROUP BY m.case_type
 ORDER BY permits DESC, declared_cost DESC NULLS LAST, m.case_type NULLS LAST
 LIMIT 8
