@@ -3,6 +3,7 @@ from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
+from psycopg import sql
 
 from creiq.analytics import trade_area
 from creiq.api.schemas import GeographyArea, PolygonArea, RadiusArea, TradeAreaRequest
@@ -248,24 +249,42 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
     ).fetchall()
     key = (row["jurisdiction_geoid"], row["source_parcel_id"])
     row["sales_count"] = conn.execute(
-        """
-        SELECT count(*) FROM property.parcel_sale
-        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
-        """,
+        sql.SQL("""
+        SELECT count(*)
+        FROM (
+            SELECT DISTINCT ON (sale_key) sale_key, sale_number, parcel_sale_id
+            FROM (
+                SELECT {deed_key_sql} AS sale_key, s.sale_number, s.parcel_sale_id
+                FROM property.parcel_sale s
+                WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
+            ) sales
+            ORDER BY sale_key, sale_number DESC NULLS LAST, parcel_sale_id DESC
+        ) deduplicated_sales
+        """).format(deed_key_sql=sql.SQL(trade_area._REAL_DEED_KEY_SQL)),
         key,
     ).fetchone()["count"]
     row["sales"] = conn.execute(
-        f"""
+        sql.SQL("""
         SELECT s.deed_date, s.price, s.conveyance_type, s.is_arms_length, s.sale_number,
                CASE
-                   WHEN {trade_area._REAL_DEED_CONDITION_SQL}
+                   WHEN {real_deed_condition_sql}
                    THEN deed.deed_parcel_count ELSE 1
                END AS deed_parcel_count,
                CASE
-                   WHEN {trade_area._REAL_DEED_CONDITION_SQL}
+                   WHEN {real_deed_condition_sql}
                    THEN deed.deed_total_price ELSE s.price
                END AS deed_total_price
-        FROM property.parcel_sale s
+        FROM (
+            SELECT DISTINCT ON (sale_key) sales.*
+            FROM (
+                SELECT s.parcel_sale_id, s.jurisdiction_geoid, s.source_parcel_id, s.deed_date,
+                       s.price, s.conveyance_type, s.is_arms_length, s.sale_number, s.deed_liber,
+                       s.deed_folio, {deed_key_sql} AS sale_key
+                FROM property.parcel_sale s
+                WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
+            ) sales
+            ORDER BY sale_key, sale_number DESC NULLS LAST, parcel_sale_id DESC
+        ) s
         LEFT JOIN LATERAL (
             SELECT count(DISTINCT d.source_parcel_id) AS deed_parcel_count, sum(d.price) AS deed_total_price
             FROM (
@@ -277,12 +296,14 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
                   AND d.deed_date IS NOT DISTINCT FROM s.deed_date
                 ORDER BY d.source_parcel_id, d.sale_number DESC NULLS LAST, d.parcel_sale_id DESC
             ) d
-        ) deed ON {trade_area._REAL_DEED_CONDITION_SQL}
-        WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
+        ) deed ON {real_deed_condition_sql}
         ORDER BY (s.deed_date > current_date) NULLS LAST, s.deed_date DESC NULLS LAST,
                  s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
         LIMIT 10
-        """,
+        """).format(
+            deed_key_sql=sql.SQL(trade_area._REAL_DEED_KEY_SQL),
+            real_deed_condition_sql=sql.SQL(trade_area._REAL_DEED_CONDITION_SQL),
+        ),
         key,
     ).fetchall()
     row["permits_count"] = conn.execute(

@@ -130,6 +130,7 @@ equal to $1,000,000,000 as likely entry errors. Raw values remain unchanged and 
 those records with `cost_implausible`.
 
 Repeated rows for one deed and parcel use the row with the highest sale number for deed aggregation.
+Placeholder deed references (`deed_liber` ending in `99999` or `deed_folio` `9999`) remain separate sales, and parcel detail keeps only the highest sale-number row per real deed and parcel.
 Market activity excludes future-dated sales and permits, and parcel detail sorts future-dated history after dated records.
 
 The database stores deed grantee and grantor names, but the API never serves them. CoDeMap publishes

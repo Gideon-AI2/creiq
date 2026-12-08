@@ -8,6 +8,7 @@ import json
 import math
 
 import psycopg
+from psycopg import sql
 
 from creiq.analytics.estimates import (
     INCOME_BIN_EDGES,
@@ -186,14 +187,14 @@ _REAL_DEED_KEY_SQL = (
     "ELSE 'row:' || s.parcel_sale_id::text END"
 )
 
-_MARKET_SALES_SQL = f"""
+_MARKET_SALES_SQL = sql.SQL("""
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
 s AS (
   SELECT DISTINCT ON (deed_key, s.source_parcel_id)
          s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length, s.deed_key
   FROM (
     SELECT s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length,
-           {_REAL_DEED_KEY_SQL} AS deed_key
+           {deed_key_sql} AS deed_key
     FROM property.parcel_sale s
     JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
     JOIN ta ON ST_Covers(ta.geom, p.centroid)
@@ -212,7 +213,7 @@ SELECT count(*) FILTER (WHERE arms_length AND priced > 0) AS arms_length_sales,
        count(*) AS all_transfers,
        (SELECT count(*) FROM s) AS parcel_transfers
 FROM deeds
-"""
+""").format(deed_key_sql=sql.SQL(_REAL_DEED_KEY_SQL))
 
 IMPLAUSIBLE_PERMIT_COST = 1_000_000_000
 

@@ -241,13 +241,15 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert by_case_type["Plumbing"]["declared_cost"] is None
 
     detail = parcel_detail(conn, parcel_id)
-    assert detail["sales_count"] == 6
+    assert detail["sales_count"] == 5
     assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
     assert "grantee" not in detail
     assert "grantor" not in detail
     assert all("grantee" not in sale and "grantor" not in sale for sale in detail["sales"])
-    multi_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 1)
+    multi_sales = [sale for sale in detail["sales"] if sale["deed_parcel_count"] == 2]
+    assert [sale["sale_number"] for sale in multi_sales] == [2]
+    multi_sale = multi_sales[0]
     assert multi_sale["deed_parcel_count"] == 2
     assert multi_sale["deed_total_price"] == pytest.approx(250000)
     placeholder_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 6)
