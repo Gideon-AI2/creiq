@@ -25,7 +25,18 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch
+      # (it runs a SHA-1 `git init`). `git clone` detects the format from the remote.
+      - name: Check out
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          url="https://github.com/${GITHUB_REPOSITORY}"
+          git -c "http.extraheader=$auth" clone --quiet --depth 1 --no-checkout "$url" .
+          git -c "http.extraheader=$auth" fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -40,7 +51,18 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch
+      # (it runs a SHA-1 `git init`). `git clone` detects the format from the remote.
+      - name: Check out
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          url="https://github.com/${GITHUB_REPOSITORY}"
+          git -c "http.extraheader=$auth" clone --quiet --depth 1 --no-checkout "$url" .
+          git -c "http.extraheader=$auth" fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
