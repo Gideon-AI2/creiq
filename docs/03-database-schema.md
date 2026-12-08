@@ -1,7 +1,7 @@
 # 03. Database Schema and Data Dictionary
 
 PostgreSQL 16 with PostGIS 3.4 and `pg_trgm`. All geometry is EPSG:4326. The schema is defined in
-`backend/migrations/versions/0001_foundation.py`; that file is authoritative.
+`backend/migrations/versions/`; those migrations are authoritative.
 
 ```mermaid
 erDiagram
@@ -12,7 +12,11 @@ erDiagram
   INGESTION_RUN ||--o{ OBSERVATION : loaded
   INGESTION_RUN ||--o{ ESTABLISHMENT : loaded
   INGESTION_RUN ||--o{ PARCEL : loaded
+  INGESTION_RUN ||--o{ PARCEL_SALE : loaded
+  INGESTION_RUN ||--o{ PERMIT : loaded
   INGESTION_RUN ||--o{ ZONING_DISTRICT : loaded
+  PARCEL ||--o{ PARCEL_SALE : "matched by jurisdiction and source id"
+  PARCEL ||--o{ PERMIT : "matched by jurisdiction and source id"
   GEOGRAPHY_TYPE ||--o{ GEOGRAPHY : classifies
   GEOGRAPHY ||--o{ OBSERVATION : has
   VARIABLE ||--o{ OBSERVATION : measures
@@ -123,6 +127,30 @@ Unique on `(jurisdiction_geoid, source_parcel_id)`.
 
 ### property.zoning_district
 Zoning polygons with `zone_code`, optional `overlay` and `reference_url`.
+
+### property.parcel_sale
+One CoDeMap deed transfer per source record. Unique on `(jurisdiction_geoid, source_record_id)`;
+linked to parcels by `(jurisdiction_geoid, source_parcel_id)` without a foreign key so unmatched
+history for retired parcels is retained.
+
+| Column | Meaning |
+| --- | --- |
+| `source_parcel_id` | Normalized Baltimore block-lot / assessor PIN |
+| `sale_number`, `deed_date`, `price` | Source sale number, deed date, and adjusted price; zero is stored as null |
+| `conveyance_type`, `is_arms_length` | Source conveyance and flag derived from `HOW_CONVEYED` |
+| `grantee`, `grantor` | Deed-party names stored in the database; never exposed by the API |
+| `deed_liber`, `deed_folio` | Recorded deed reference |
+
+### property.permit
+One CoDeMap permit per case number. Unique on `(jurisdiction_geoid, source_record_id)`; linked to
+parcels by `(jurisdiction_geoid, source_parcel_id)` without a foreign key.
+
+| Column | Meaning |
+| --- | --- |
+| `source_parcel_id`, `case_number` | Normalized block-lot and unique CoDeMap case number |
+| `case_type`, `permit_type`, `description` | Source permit classification and description |
+| `declared_cost`, `issued_date`, `expiration_date` | Declared cost and source dates |
+| `existing_use`, `proposed_use`, `reference_url` | Use codes and Accela record URL |
 
 ## Conventions
 

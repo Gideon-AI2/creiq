@@ -130,6 +130,36 @@ sources:
         update_frequency: irregular
         status: planned
 
+  - source_key: baltimore_dhcd
+    name: Baltimore City DHCD CoDeMap property services
+    publisher: City of Baltimore, Department of Housing & Community Development
+    homepage_url: https://codemap.baltimorecity.gov/
+    access_class: public
+    license_name: Not stated on the service
+    license_url: null
+    license_restrictions: >-
+      UNVERIFIED. The CoDeMap ArcGIS services are public and need no login but publish no licence
+      or terms of use. Treat as internal-analysis-only until the City's terms are confirmed in
+      writing; do not redistribute raw records. Deed records name the parties to each transfer,
+      who may be private individuals; those names are stored but not served by the API.
+    license_verified: false
+    notes: >-
+      Tables behind CoDeMap's property popup. Records carry the City block-lot, which matches the
+      parcel PIN once whitespace is removed. History exists for parcels that are no longer mapped.
+    datasets:
+      - dataset_key: baltimore_sales_history
+        name: Sales History (deed transfers by block-lot)
+        description: One row per recorded deed with date, adjusted price and conveyance type.
+        target_table: property.parcel_sale
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: baltimore_permits
+        name: Permits (building and trade permits by block-lot)
+        description: Permit case, type, issue and expiry dates, declared cost and use codes.
+        target_table: property.permit
+        update_frequency: irregular
+        status: integrated
+
   - source_key: osm
     name: OpenStreetMap (Geofabrik regional extracts)
     publisher: OpenStreetMap contributors; extract by Geofabrik GmbH

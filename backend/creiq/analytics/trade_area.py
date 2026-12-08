@@ -8,6 +8,7 @@ import json
 import math
 
 import psycopg
+from psycopg import sql
 
 from creiq.analytics.estimates import (
     INCOME_BIN_EDGES,
@@ -176,6 +177,72 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
+_REAL_DEED_CONDITION_SQL = (
+    "s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL "
+    "AND s.deed_liber !~ '99999$' AND s.deed_folio <> '9999'"
+)
+_REAL_DEED_KEY_SQL = (
+    f"CASE WHEN {_REAL_DEED_CONDITION_SQL} "
+    "THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text "
+    "ELSE 'row:' || s.parcel_sale_id::text END"
+)
+
+_MARKET_SALES_SQL = sql.SQL("""
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
+s AS (
+  SELECT DISTINCT ON (deed_key, s.source_parcel_id)
+         s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length, s.deed_key
+  FROM (
+    SELECT s.parcel_sale_id, s.source_parcel_id, s.sale_number, s.price, s.is_arms_length,
+           {deed_key_sql} AS deed_key
+    FROM property.parcel_sale s
+    JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+    JOIN ta ON ST_Covers(ta.geom, p.centroid)
+    WHERE s.deed_date >= (current_date - interval '36 months')::date
+      AND s.deed_date <= current_date
+  ) s
+  ORDER BY deed_key, s.source_parcel_id, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
+),
+deeds AS (
+  SELECT deed_key, bool_or(is_arms_length) AS arms_length, sum(price) AS price, count(price) AS priced
+  FROM s GROUP BY deed_key
+)
+SELECT count(*) FILTER (WHERE arms_length AND priced > 0) AS arms_length_sales,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY price) FILTER (WHERE arms_length AND priced > 0) AS median_price,
+       sum(price) FILTER (WHERE arms_length AND priced > 0) AS total_volume,
+       count(*) AS all_transfers,
+       (SELECT count(*) FROM s) AS parcel_transfers
+FROM deeds
+""").format(deed_key_sql=sql.SQL(_REAL_DEED_KEY_SQL))
+
+IMPLAUSIBLE_PERMIT_COST = 1_000_000_000
+
+_MARKET_PERMITS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT count(*) AS permits,
+       sum(m.declared_cost) FILTER (WHERE m.declared_cost < %s) AS declared_cost_total,
+       count(*) FILTER (WHERE m.declared_cost >= %s) AS implausible_cost_excluded
+FROM property.permit m
+JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+JOIN ta ON ST_Covers(ta.geom, p.centroid)
+WHERE m.issued_date >= (current_date - interval '36 months')::date
+  AND m.issued_date <= current_date
+"""
+
+_MARKET_PERMIT_TYPES_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT m.case_type, count(*) AS permits,
+       sum(m.declared_cost) FILTER (WHERE m.declared_cost < %s) AS declared_cost
+FROM property.permit m
+JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+JOIN ta ON ST_Covers(ta.geom, p.centroid)
+WHERE m.issued_date >= (current_date - interval '36 months')::date
+  AND m.issued_date <= current_date
+GROUP BY m.case_type
+ORDER BY permits DESC, declared_cost DESC NULLS LAST, m.case_type NULLS LAST
+LIMIT 8
+"""
+
 # County-scoped loads are the unit of coverage: a dataset covers the counties it has a complete
 # current run for. `known` is false when that cannot be established (a sample load, or a run whose
 # county boundary is not loaded).
@@ -195,17 +262,48 @@ SELECT loaded.target_table, loaded.known,
 FROM loaded, ta
 """
 
+_COUNTY_HISTORY_STATUS_SQL = """
+SELECT d.target_table,
+       bool_or(r.parameters->>'limit' IS NOT NULL) AS partial
+FROM meta.ingestion_run r
+JOIN meta.dataset d USING (dataset_id)
+WHERE r.is_current AND d.target_table = ANY(%s)
+  AND r.coverage_key = 'county:' || %s
+GROUP BY d.target_table
+"""
+
 
 def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, float | None]:
     """Share of the area lying in counties where each point/parcel table is fully loaded.
 
     0.0 means nothing is loaded there; None means data is loaded but its extent is unknown.
     """
-    tables = ["business.establishment", "property.parcel"]
+    tables = [
+        "business.establishment", "property.parcel", "property.parcel_sale", "property.permit",
+    ]
     ratios: dict[str, float | None] = dict.fromkeys(tables, 0.0)
     for row in conn.execute(_COVERAGE_SQL, (area_geojson, tables)):
         ratios[row["target_table"]] = min(row["ratio"] or 0.0, 1.0) if row["known"] else None
     return ratios
+
+
+def county_history_status(
+    conn: psycopg.Connection,
+    jurisdiction_geoid: str,
+    tables: list[str],
+) -> dict[str, dict[str, bool]]:
+    status = {table: {"loaded": False, "partial": False} for table in tables}
+    for row in conn.execute(_COUNTY_HISTORY_STATUS_SQL, (tables, jurisdiction_geoid)):
+        status[row["target_table"]] = {"loaded": True, "partial": row["partial"]}
+    return status
+
+
+def _joint_coverage(history_coverage: float | None, parcel_coverage: float | None) -> float | None:
+    if history_coverage == 0 or parcel_coverage == 0:
+        return 0.0
+    if history_coverage is None or parcel_coverage is None:
+        return None
+    return min(history_coverage, parcel_coverage)
 
 
 _SOURCES_SQL = """
@@ -216,7 +314,43 @@ WHERE ingestion_run_id IS NOT NULL AND dataset_key = ANY(%s)
 ORDER BY dataset_key, coverage_key
 """
 
-SUMMARY_DATASETS = ["acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels"]
+SUMMARY_DATASETS = [
+    "acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels",
+    "baltimore_sales_history", "baltimore_permits",
+]
+
+
+def market_activity(
+    conn: psycopg.Connection,
+    area_geojson: str,
+    sales_coverage: float | None,
+    permits_coverage: float | None,
+) -> dict:
+    since = conn.execute(
+        "SELECT (current_date - interval '36 months')::date AS since"
+    ).fetchone()["since"]
+
+    sales = None
+    if sales_coverage != 0:
+        sales = conn.execute(_MARKET_SALES_SQL, (area_geojson,)).fetchone()
+
+    permits = None
+    if permits_coverage != 0:
+        permit_summary = conn.execute(
+            _MARKET_PERMITS_SQL,
+            (area_geojson, IMPLAUSIBLE_PERMIT_COST, IMPLAUSIBLE_PERMIT_COST),
+        ).fetchone()
+        permit_summary["by_case_type"] = conn.execute(
+            _MARKET_PERMIT_TYPES_SQL, (area_geojson, IMPLAUSIBLE_PERMIT_COST)
+        ).fetchall()
+        permits = permit_summary
+
+    return {
+        "window_months": 36,
+        "since": since,
+        "sales": {"coverage_ratio": sales_coverage, "summary": sales},
+        "permits": {"coverage_ratio": permits_coverage, "summary": permits},
+    }
 
 
 def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
@@ -236,6 +370,8 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
     data_coverage = dataset_coverage(conn, area_geojson)
     establishment_coverage = data_coverage["business.establishment"]
     parcel_coverage = data_coverage["property.parcel"]
+    sales_coverage = _joint_coverage(data_coverage["property.parcel_sale"], parcel_coverage)
+    permits_coverage = _joint_coverage(data_coverage["property.permit"], parcel_coverage)
 
     # No rows found where nothing is loaded means "unknown", not zero.
     parcels = None
@@ -277,5 +413,6 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
             "groups": list(groups.values()),
         },
         "parcels": {"coverage_ratio": parcel_coverage, "summary": parcels},
+        "market_activity": market_activity(conn, area_geojson, sales_coverage, permits_coverage),
         "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),
     }

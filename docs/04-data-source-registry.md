@@ -16,6 +16,7 @@ loaded are recorded per run in `meta.ingestion_run` and shown at `/data` and `GE
 | [American Community Survey 5-year, table-based summary file](#census_acs5) | U.S. Census Bureau | public | U.S. Government work (public domain) | yes |
 | [LEHD Origin-Destination Employment Statistics (LODES8)](#census_lodes) | U.S. Census Bureau, Center for Economic Studies | public | U.S. Government work (public domain) | yes |
 | [Open Baltimore (City of Baltimore ArcGIS Online organisation)](#baltimore_open_data) | City of Baltimore | public | Not stated on the service items | no |
+| [Baltimore City DHCD CoDeMap property services](#baltimore_dhcd) | City of Baltimore, Department of Housing & Community Development | public | Not stated on the service | no |
 | [OpenStreetMap (Geofabrik regional extracts)](#osm) | OpenStreetMap contributors; extract by Geofabrik GmbH | public | Open Database License (ODbL) 1.0 | yes |
 | [Maryland SDAT real property and CAMA data (MD iMAP)](#md_sdat) | Maryland Department of Planning / SDAT | public | Not yet reviewed | no |
 | [Consumer Expenditure Surveys](#bls_cex) | U.S. Bureau of Labor Statistics | public | Not yet reviewed | no |
@@ -84,6 +85,20 @@ License: Not stated on the service items. UNVERIFIED. The ArcGIS items for the l
 | Real Property Parcel Map | `baltimore_parcels` | property.parcel | irregular | integrated | Parcel polygons joined to the city real property file (assessment, use, sale). |
 | Zoning districts | `baltimore_zoning` | property.zoning_district | irregular | integrated |  |
 | Liquor licensed establishments | `baltimore_liquor_licenses` | - | irregular | planned |  |
+
+## baltimore_dhcd
+
+**Baltimore City DHCD CoDeMap property services**, City of Baltimore, Department of Housing & Community Development.
+<https://codemap.baltimorecity.gov/>
+
+License: Not stated on the service. UNVERIFIED. The CoDeMap ArcGIS services are public and need no login but publish no licence or terms of use. Treat as internal-analysis-only until the City's terms are confirmed in writing; do not redistribute raw records. Deed records name the parties to each transfer, who may be private individuals; those names are stored but not served by the API.
+
+Tables behind CoDeMap's property popup. Records carry the City block-lot, which matches the parcel PIN once whitespace is removed. History exists for parcels that are no longer mapped.
+
+| Dataset | Key | Target table | Updates | Status | Quality notes |
+| --- | --- | --- | --- | --- | --- |
+| Sales History (deed transfers by block-lot) | `baltimore_sales_history` | property.parcel_sale | irregular | integrated | One row per recorded deed with date, adjusted price and conveyance type. |
+| Permits (building and trade permits by block-lot) | `baltimore_permits` | property.permit | irregular | integrated | Permit case, type, issue and expiry dates, declared cost and use codes. |
 
 ## osm
 

@@ -9,6 +9,7 @@ Single place for what is done, what is not, open decisions and risks. Update wit
 | Source registry with access class and license position | `data/registry/sources.yaml`, doc 04 |
 | PostGIS schema with enforced provenance | `backend/migrations/versions/0001_foundation.py` |
 | Ingestion: TIGER, ZCTA, ACS, LODES WAC, OSM, Baltimore neighborhoods, zoning, parcels | `creiq-ingest baltimore-city` |
+| CoDeMap sales history and permit ingestion, parcel API and trade-area market activity | `backend/creiq/ingest/jurisdictions/baltimore_dhcd.py`, `backend/creiq/api/routes.py`, `backend/creiq/analytics/trade_area.py` |
 | Trade-area analytics with margins of error and confidence | `backend/creiq/analytics/` |
 | API | `backend/creiq/api/routes.py` |
 | Map workspace and data-sources page | `frontend/` |
@@ -25,6 +26,8 @@ Single place for what is done, what is not, open decisions and risks. Update wit
 | OSM establishments | 2026-12-07 extract | 4,302 |
 | Zoning districts | 2025-09-08 | 2,464 |
 | Parcels | 2026-06-30 | 236,971 |
+| Sales history (CoDeMap) | unknown | 919,027 |
+| Permits (CoDeMap) | unknown | 1,121,939 |
 
 Dates for City layers are the service's last-edit date.
 
@@ -37,7 +40,7 @@ drive-time areas, polygon drawing in the interface.
 | # | Decision | Why it matters |
 | --- | --- | --- |
 | D1 | Mobility data vendor and budget | Foot Traffic and visitor-origin trade areas cannot exist without it |
-| D2 | Written confirmation of Baltimore City open-data terms | Parcel, zoning and neighborhood data are restricted to internal analysis until then |
+| D2 | Written confirmation of Baltimore City open-data terms | Parcel, zoning, neighborhood, sales and permit data are restricted to internal analysis until then |
 | D3 | Licensed POI vendor vs. improving on OSM and City licence data | Void analysis needs near-complete establishment coverage |
 | D4 | Cloud account and hosting budget | Production deployment |
 | D5 | Identity provider and tenancy model | Accounts, saved research |

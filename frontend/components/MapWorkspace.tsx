@@ -46,6 +46,109 @@ function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], foo
   return root;
 }
 
+function appendSalesHistory(
+  root: HTMLElement,
+  sales: NonNullable<Awaited<ReturnType<typeof api.parcel>>["sales"]>,
+  totalCount: number | null,
+  historyLoaded: boolean,
+  historyPartial: boolean,
+) {
+  const title = document.createElement("h4");
+  title.textContent = totalCount === null
+    ? "Recent sales"
+    : historyPartial
+      ? `Recent sales (sample load, ${totalCount})`
+      : `Recent sales (${totalCount})`;
+  if (!historyLoaded || sales.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = historyLoaded ? "No records found." : "Sales history not loaded for this area";
+    root.append(title, empty);
+    return;
+  }
+  const table = document.createElement("table");
+  table.className = "popup-sales";
+  const header = table.createTHead().insertRow();
+  for (const label of ["Date", "Price", "Type"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const sale of sales) {
+    const tr = body.insertRow();
+    const date = tr.insertCell();
+    date.textContent = sale.deed_date ?? "n/a";
+    const price = tr.insertCell();
+    const salePrice = sale.price === null ? "n/a" : formatValue(sale.price, "usd");
+    price.textContent = sale.deed_parcel_count > 1
+      ? `${salePrice} (share of ${formatValue(sale.deed_total_price, "usd")}, ${sale.deed_parcel_count} parcels)`
+      : salePrice;
+    const type = tr.insertCell();
+    type.textContent = sale.conveyance_type?.replace(/^ARMS LENGTH\s+/i, "Arm's length – ") ?? "n/a";
+  }
+  root.append(title, table);
+}
+
+function permitLink(url: string | null) {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Accela";
+  return link;
+}
+
+function appendPermitHistory(
+  root: HTMLElement,
+  permits: NonNullable<Awaited<ReturnType<typeof api.parcel>>["permits"]>,
+  totalCount: number | null,
+  historyLoaded: boolean,
+  historyPartial: boolean,
+) {
+  const title = document.createElement("h4");
+  title.textContent = totalCount === null
+    ? "Recent permits"
+    : historyPartial
+      ? `Recent permits (sample load, ${totalCount})`
+      : `Recent permits (${totalCount})`;
+  if (!historyLoaded || permits.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = historyLoaded ? "No records found." : "Permits history not loaded for this area";
+    root.append(title, empty);
+    return;
+  }
+  root.append(title);
+  for (const permit of permits) {
+    const block = document.createElement("div");
+    block.className = "popup-permit";
+    const meta = document.createElement("p");
+    meta.className = "popup-permit-meta";
+    const cost = permit.cost_implausible
+      ? "flagged"
+      : permit.declared_cost === null
+        ? "n/a"
+        : formatValue(permit.declared_cost, "usd");
+    meta.textContent = [
+      permit.issued_date ?? "n/a",
+      permit.permit_type || permit.case_type || "Permit",
+      cost,
+    ].join(" · ");
+    const details = document.createElement("p");
+    details.className = "popup-permit-description";
+    const description = permit.description ?? "";
+    details.textContent = `${description.slice(0, 90)}${description.length > 90 ? "..." : ""}`;
+    const link = permitLink(permit.reference_url);
+    if (link) {
+      if (details.textContent) details.append(document.createTextNode(" · "));
+      details.append(link);
+    }
+    block.append(meta, details);
+    root.append(block);
+  }
+}
+
 export function MapWorkspace() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -147,14 +250,31 @@ export function MapWorkspace() {
       }
       if (top?.layer.id === "parcels-fill") {
         const assessed = (p.assessed_land_value ?? 0) + (p.assessed_improvement_value ?? 0);
-        new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(
-          popupContent(p.address || `Parcel ${p.source_parcel_id}`, [
-            row("Use", p.use_group), row("Zoning", p.zoning_code), row("Year built", p.year_built),
-            row("Assessed value", assessed ? formatValue(assessed, "usd") : null),
-            row("Last sale", p.last_sale_price ? `${formatValue(p.last_sale_price, "usd")} (${p.last_sale_date})` : null),
-            row("Vacant", p.is_vacant_building ? "Vacant building" : p.is_vacant_lot ? "Vacant lot" : null),
-          ], "Source: Baltimore City Real Property (license unverified)"),
-        ).addTo(map);
+        const content = popupContent(p.address || `Parcel ${p.source_parcel_id}`, [
+          row("Use", p.use_group), row("Zoning", p.zoning_code), row("Year built", p.year_built),
+          row("Assessed value", assessed ? formatValue(assessed, "usd") : null),
+          row("Last sale", p.last_sale_price ? `${formatValue(p.last_sale_price, "usd")} (${p.last_sale_date})` : null),
+          row("Vacant", p.is_vacant_building ? "Vacant building" : p.is_vacant_lot ? "Vacant lot" : null),
+        ], "Source: Baltimore City Real Property (license unverified)");
+        const popup = new maplibregl.Popup().setLngLat(event.lngLat).setDOMContent(content).addTo(map);
+        const parcelId = Number(top.id);
+        if (Number.isSafeInteger(parcelId)) {
+          api.parcel(parcelId).then((detail) => {
+            if (!popup.isOpen()) return;
+            appendSalesHistory(
+              content, detail.sales.slice(0, 5), detail.sales_count,
+              detail.history_loaded.sales, detail.history_partial.sales,
+            );
+            appendPermitHistory(
+              content, detail.permits.slice(0, 5), detail.permits_count,
+              detail.history_loaded.permits, detail.history_partial.permits,
+            );
+            const source = document.createElement("small");
+            source.textContent = "Sales and permits: Baltimore City DHCD CoDeMap (license unverified)";
+            content.append(source);
+            popup.setLngLat(popup.getLngLat());
+          }).catch(() => {});
+        }
         return;
       }
       const current = layersRef.current;

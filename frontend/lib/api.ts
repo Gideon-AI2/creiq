@@ -44,6 +44,42 @@ export interface ParcelProps {
   lot_area_sqm: number;
 }
 
+export interface ParcelDetail extends ParcelProps {
+  id: number;
+  history_loaded: {
+    sales: boolean;
+    permits: boolean;
+  };
+  history_partial: {
+    sales: boolean;
+    permits: boolean;
+  };
+  sales_count: number | null;
+  sales: {
+    deed_date: string | null;
+    price: number | null;
+    conveyance_type: string | null;
+    is_arms_length: boolean | null;
+    sale_number: number | null;
+    deed_parcel_count: number;
+    deed_total_price: number | null;
+  }[];
+  permits_count: number | null;
+  permits: {
+    case_number: string | null;
+    case_type: string | null;
+    permit_type: string | null;
+    description: string | null;
+    declared_cost: number | null;
+    issued_date: string | null;
+    expiration_date: string | null;
+    existing_use: string | null;
+    proposed_use: string | null;
+    reference_url: string | null;
+    cost_implausible: boolean;
+  }[];
+}
+
 export interface GeographyType {
   geography_type: string;
   name: string;
@@ -119,6 +155,29 @@ export interface TradeAreaSummary {
       median_year_built: number | null;
     } | null;
   };
+  market_activity: {
+    window_months: 36;
+    since: string;
+    sales: {
+      coverage_ratio: number | null;
+      summary: {
+        arms_length_sales: number;
+        median_price: number | null;
+        total_volume: number | null;
+        all_transfers: number;
+        parcel_transfers: number;
+      } | null;
+    };
+    permits: {
+      coverage_ratio: number | null;
+      summary: {
+        permits: number;
+        declared_cost_total: number | null;
+        implausible_cost_excluded: number;
+        by_case_type: { case_type: string | null; permits: number; declared_cost: number | null }[];
+      } | null;
+    };
+  };
   sources: SourceStatus[];
 }
 
@@ -156,6 +215,7 @@ export const api = {
     request<Collection<Point, EstablishmentProps>>(`/api/v1/establishments?bbox=${bbox.join(",")}`),
   parcels: (bbox: number[], signal: AbortSignal) =>
     request<Collection<MultiPolygon, ParcelProps>>(`/api/v1/parcels?bbox=${bbox.join(",")}`, { signal }),
+  parcel: (id: number) => request<ParcelDetail>(`/api/v1/parcels/${id}`),
   search: (q: string, signal: AbortSignal) =>
     request<SearchResults>(`/api/v1/search?${query({ q })}`, { signal }),
   tradeArea: (body: TradeAreaRequest) =>

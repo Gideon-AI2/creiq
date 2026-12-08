@@ -6,7 +6,7 @@ import typer
 
 from creiq.db import connect
 from creiq.ingest import acs, lodes, osm, tiger
-from creiq.ingest.jurisdictions import baltimore_city
+from creiq.ingest.jurisdictions import baltimore_city, baltimore_dhcd
 from creiq.ingest.registry import render_markdown, sync_registry
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -85,6 +85,24 @@ def baltimore_parcels_cmd(
         _report("parcels", baltimore_city.ingest_parcels(conn, limit=limit))
 
 
+@app.command("baltimore-sales")
+def baltimore_sales_cmd(
+    limit: int = typer.Option(None, help="Load only this many records (development sample)"),
+) -> None:
+    """CoDeMap deed transfers by block-lot (about 0.9 million records; takes a while)."""
+    with connect() as conn:
+        _report("sales", baltimore_dhcd.ingest_sales(conn, limit=limit))
+
+
+@app.command("baltimore-permits")
+def baltimore_permits_cmd(
+    limit: int = typer.Option(None, help="Load only this many records (development sample)"),
+) -> None:
+    """CoDeMap permits by block-lot (about 1.1 million records; takes a while)."""
+    with connect() as conn:
+        _report("permits", baltimore_dhcd.ingest_permits(conn, limit=limit))
+
+
 @app.command("baltimore-city")
 def baltimore_city_cmd(
     refresh: bool = Refresh,
@@ -102,6 +120,8 @@ def baltimore_city_cmd(
         _report("zoning", baltimore_city.ingest_zoning(conn))
         _report("osm", osm.ingest_osm(conn, county, refresh=refresh))
         _report("parcels", baltimore_city.ingest_parcels(conn, limit=parcel_limit))
+        _report("sales", baltimore_dhcd.ingest_sales(conn, limit=parcel_limit))
+        _report("permits", baltimore_dhcd.ingest_permits(conn, limit=parcel_limit))
         conn.execute("ANALYZE")
 
 
