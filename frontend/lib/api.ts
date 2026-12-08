@@ -39,7 +39,7 @@ export type ParcelOwnerType =
 
 export interface ParcelProps {
   source_parcel_id: string;
-  owner_type: ParcelOwnerType | null;
+  owner_type: ParcelOwnerType;
   address: string | null;
   use_group: string | null;
   zoning_code: string | null;
@@ -282,8 +282,11 @@ export const api = {
       `/api/v1/community-associations?${query({ q, district: district?.toString() })}`,
     ),
   economy: (countyGeoid: string) => request<CountyEconomy>(`/api/v1/economy/${countyGeoid}`),
-  parcels: (bbox: number[], signal: AbortSignal) =>
-    request<Collection<MultiPolygon, ParcelProps>>(`/api/v1/parcels?bbox=${bbox.join(",")}`, { signal }),
+  parcels: (bbox: number[], ownerType: ParcelOwnerType | undefined, signal: AbortSignal) =>
+    request<Collection<MultiPolygon, ParcelProps>>(
+      `/api/v1/parcels?${query({ bbox: bbox.join(","), owner_type: ownerType })}`,
+      { signal },
+    ),
   parcel: (id: number) => request<ParcelDetail>(`/api/v1/parcels/${id}`),
   search: (q: string, signal: AbortSignal) =>
     request<SearchResults>(`/api/v1/search?${query({ q })}`, { signal }),

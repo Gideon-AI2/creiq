@@ -13,6 +13,7 @@ depends_on = None
 UPGRADE = """
 ALTER TABLE property.parcel
     ADD COLUMN owner_name text,
+    ADD COLUMN owner_entity_name text,
     ADD COLUMN owner_type text,
     ADD COLUMN owner_mailing_address text;
 CREATE INDEX parcel_owner_type_ix ON property.parcel (owner_type);
@@ -23,6 +24,7 @@ DROP INDEX property.parcel_owner_type_ix;
 ALTER TABLE property.parcel
     DROP COLUMN owner_mailing_address,
     DROP COLUMN owner_type,
+    DROP COLUMN owner_entity_name,
     DROP COLUMN owner_name;
 """
 

@@ -25,6 +25,11 @@ PARCEL_FIELDS = [
     "DWELUNIT", "CURRLAND", "CURRIMPR", "SALEDATE", "SALEPRIC", "NO_IMPRV", "VACIND",
     "OWNER_1", "OWNER_2", "OWNER_3", "MAILTOADD",
 ]
+_OWNER_ENTITY_TYPES = {"llc", "corporation", "government", "institution"}
+_OWNER_CARE_OF_LINE = re.compile(
+    r"^\s*(?:C\s*/\s*O\b|ATTN\b|ATTENTION\b|CARE OF\b|%)",
+    re.IGNORECASE,
+)
 
 
 def slugify(name: str) -> str:
@@ -57,15 +62,28 @@ def parcel_row(props: dict) -> dict | None:
     pin = _text(props.get("PIN"))
     if pin is None:
         return None
-    owner_name = " ".join(
+    owner_lines = [
         value for field in ("OWNER_1", "OWNER_2", "OWNER_3")
         if (value := _text(props.get(field))) is not None
-    ) or None
+    ]
+    owner_name = " ".join(owner_lines) or None
+    entity_lines = []
+    for line in owner_lines:
+        if _OWNER_CARE_OF_LINE.match(line):
+            break
+        entity_lines.append(line)
+    entity_candidate = " ".join(entity_lines) or None
+    owner_entity_name = (
+        entity_candidate
+        if entity_candidate and classify_owner(entity_candidate) in _OWNER_ENTITY_TYPES
+        else None
+    )
     year_built = props.get("YEAR_BUILD")
     units = props.get("DWELUNIT")
     return {
         "source_parcel_id": pin,
         "owner_name": owner_name,
+        "owner_entity_name": owner_entity_name,
         "owner_type": classify_owner(owner_name),
         "owner_mailing_address": _text(props.get("MAILTOADD")),
         "address": _text(props.get("FULLADDR")),
@@ -169,7 +187,7 @@ def ingest_zoning(conn: psycopg.Connection) -> dict:
 
 
 _PARCEL_COLUMNS = [
-    "source_parcel_id", "owner_name", "owner_type", "owner_mailing_address",
+    "source_parcel_id", "owner_name", "owner_entity_name", "owner_type", "owner_mailing_address",
     "address", "zip_code", "neighborhood_name", "use_group", "zoning_code",
     "year_built", "structure_area_sqft", "dwelling_units", "assessed_land_value",
     "assessed_improvement_value", "last_sale_date", "last_sale_price", "is_vacant_lot",

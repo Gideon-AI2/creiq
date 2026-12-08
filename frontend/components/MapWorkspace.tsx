@@ -416,11 +416,7 @@ export function MapWorkspace() {
     map.setLayoutProperty("establishments-circle", "visibility", layers.businesses ? "visible" : "none");
     map.setFilter("establishments-circle", layers.group ? ["==", ["get", "group_key"], layers.group] : null);
     map.setLayoutProperty("parcels-fill", "visibility", layers.parcels ? "visible" : "none");
-    map.setFilter(
-      "parcels-fill",
-      layers.ownerType === "all" ? null : ["==", ["get", "owner_type"], layers.ownerType],
-    );
-  }, [ready, layers.businesses, layers.group, layers.parcels, layers.ownerType]);
+  }, [ready, layers.businesses, layers.group, layers.parcels]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -469,7 +465,11 @@ export function MapWorkspace() {
       }
       const b = map.getBounds();
       api
-        .parcels([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], controller.signal)
+        .parcels(
+          [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+          layers.ownerType === "all" ? undefined : layers.ownerType,
+          controller.signal,
+        )
         .then((data) => setData(map, "parcels", data))
         .catch((e: Error) => {
           if (e.name !== "AbortError") setData(map, "parcels", EMPTY);
@@ -481,7 +481,7 @@ export function MapWorkspace() {
       controller.abort();
       map.off("moveend", load);
     };
-  }, [ready, layers.parcels]);
+  }, [ready, layers.parcels, layers.ownerType]);
 
   const onSearchSelect = (hit: SearchHit) => {
     mapRef.current?.flyTo({ center: [hit.lon, hit.lat], zoom: hit.kind === "geography" ? 13 : 17 });

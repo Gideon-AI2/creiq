@@ -369,6 +369,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert placeholder_sale_2["deed_parcel_count"] == 1
     assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)
     unloaded_detail = parcel_detail(conn, no_history_parcel_id)
+    assert unloaded_detail["owner_type"] == "unknown"
     assert unloaded_detail["history_loaded"] == {"sales": False, "permits": False}
     assert unloaded_detail["history_partial"] == {"sales": False, "permits": False}
     assert unloaded_detail["sales_count"] is None
@@ -493,35 +494,39 @@ def test_economy_api_hides_suppressed_qcew_values(conn):
 
 def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
     owners = [
-        ("owner-llc-pin", "Harbor East Holdings LLC", "llc", 100, 50, -76.616),
-        ("owner-individual-pin", "Smith John", "individual", 200, 100, -76.6155),
-        ("owner-unknown-pin", "Unclassified Owner", "unknown", 300, 100, -76.615),
-        ("owner-government-pin", "City of Baltimore", "government", 400, 100, -76.6145),
+        (
+            "owner-llc-pin", "Harbor East Holdings LLC C/O John Smith", "Harbor East Holdings LLC",
+            "llc", 100, 50, -76.616,
+        ),
+        ("owner-individual-pin", "Smith John", None, "individual", 200, None, -76.6155),
+        ("owner-unknown-pin", "Unclassified Owner", None, "unknown", 300, 100, -76.615),
+        ("owner-government-pin", "City of Baltimore", "City of Baltimore", "government", 400, 100, -76.6145),
+        ("owner-null-type-pin", None, None, None, 0, None, -76.614),
     ]
     parcel_ids = {}
     with ingestion_run(
         conn, dataset_key="baltimore_parcels", coverage_key="county:24510",
         geographic_coverage="test", vintage="2026", source_url="test://",
     ) as run:
-        for source_parcel_id, owner_name, owner_type, land_value, improvement_value, west in owners:
+        for source_parcel_id, owner_name, owner_entity_name, owner_type, land_value, improvement_value, west in owners:
             parcel_ids[source_parcel_id] = conn.execute(
                 """
                 INSERT INTO property.parcel (
                     jurisdiction_geoid, source_parcel_id, address, lot_area_sqm,
                     assessed_land_value, assessed_improvement_value, geom, centroid,
-                    owner_name, owner_type, owner_mailing_address, ingestion_run_id
+                    owner_name, owner_entity_name, owner_type, owner_mailing_address, ingestion_run_id
                 )
                 VALUES (
                     '24510', %s, '1 Owner Test Street', 100, %s, %s,
                     ST_Multi(ST_MakeEnvelope(%s, 39.294, %s, 39.295, 4326)),
                     ST_SetSRID(ST_MakePoint(%s, 39.2945), 4326),
-                    %s, %s, 'Private mailing address', %s
+                    %s, %s, %s, 'Private mailing address', %s
                 )
                 RETURNING parcel_id
                 """,
                 (
                     source_parcel_id, land_value, improvement_value, west, west + 0.0002,
-                    west + 0.0001, owner_name, owner_type, run.ingestion_run_id,
+                    west + 0.0001, owner_name, owner_entity_name, owner_type, run.ingestion_run_id,
                 ),
             ).fetchone()["parcel_id"]
     conn.commit()
@@ -529,6 +534,8 @@ def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
     entity_detail = parcel_detail(conn, parcel_ids["owner-llc-pin"])
     assert entity_detail["owner_type"] == "llc"
     assert entity_detail["owner_name"] == "Harbor East Holdings LLC"
+    assert "C/O John Smith" not in entity_detail["owner_name"]
+    assert entity_detail["owner_name"] != "Harbor East Holdings LLC C/O John Smith"
     assert "owner_mailing_address" not in entity_detail
 
     individual_detail = parcel_detail(conn, parcel_ids["owner-individual-pin"])
@@ -547,9 +554,17 @@ def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
         if feature["properties"]["source_parcel_id"] in parcel_ids
     }
     assert owner_features["owner-llc-pin"]["owner_type"] == "llc"
+    assert owner_features["owner-null-type-pin"]["owner_type"] == "unknown"
     for properties in owner_features.values():
         assert "owner_name" not in properties
         assert "owner_mailing_address" not in properties
+    llc_features = parcel_geojson(conn, "-76.62,39.29,-76.61,39.30", owner_type="llc")
+    assert llc_features["features"]
+    assert all(feature["properties"]["owner_type"] == "llc" for feature in llc_features["features"])
+    unknown_features = parcel_geojson(conn, "-76.62,39.29,-76.61,39.30", owner_type="unknown")
+    assert "owner-null-type-pin" in {
+        feature["properties"]["source_parcel_id"] for feature in unknown_features["features"]
+    }
 
     area = trade_area.polygon_area(conn, {
         "type": "Polygon",
@@ -557,10 +572,12 @@ def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
             [-76.62, 39.29], [-76.61, 39.29], [-76.61, 39.30], [-76.62, 39.30], [-76.62, 39.29],
         ]],
     })
-    owner_summary = trade_area.summarize(conn, area)["parcels"]["by_owner_type"]
+    parcel_summary = trade_area.summarize(conn, area)["parcels"]
+    assert parcel_summary["summary"]["assessed_value_total"] == pytest.approx(1250)
+    owner_summary = parcel_summary["by_owner_type"]
     owner_counts = {row["owner_type"]: row for row in owner_summary}
     for owner_type, expected_value in (
-        ("llc", 150), ("individual", 300), ("government", 500),
+        ("llc", 150), ("individual", 200), ("government", 500),
     ):
         assert owner_counts[owner_type]["parcels"] == 1
         assert owner_counts[owner_type]["assessed_value"] == pytest.approx(expected_value)

@@ -36,4 +36,58 @@ def test_parcel_row_extracts_owner_fields():
 
     assert row["owner_name"] == "ABC L.L.C."
     assert row["owner_type"] == "llc"
+    assert row["owner_entity_name"] == "ABC L.L.C."
     assert row["owner_mailing_address"] == "1 Private Road"
+
+
+def test_parcel_row_joins_city_owner_name_fragments():
+    row = baltimore_city.parcel_row({
+        "PIN": "123",
+        "OWNER_1": "7 NORTH CALVERT STREET ASSOCIATES",
+        "OWNER_2": "LLC",
+    })
+
+    assert row["owner_entity_name"] == "7 NORTH CALVERT STREET ASSOCIATES LLC"
+
+
+def test_parcel_row_joins_city_government_name_fragments():
+    row = baltimore_city.parcel_row({
+        "PIN": "123",
+        "OWNER_1": "MAYOR AND CITY COUNCIL OF",
+        "OWNER_2": "BALTIMORE",
+    })
+
+    assert row["owner_entity_name"] == "MAYOR AND CITY COUNCIL OF BALTIMORE"
+
+
+def test_parcel_row_excludes_personal_care_of_line_from_entity_name():
+    row = baltimore_city.parcel_row({
+        "PIN": "123",
+        "OWNER_1": "ABC LLC",
+        "OWNER_2": "C/O JOHN SMITH",
+    })
+
+    assert row["owner_name"] == "ABC LLC C/O JOHN SMITH"
+    assert row["owner_type"] == "llc"
+    assert row["owner_entity_name"] == "ABC LLC"
+
+
+def test_parcel_row_excludes_attention_line_from_entity_name():
+    row = baltimore_city.parcel_row({
+        "PIN": "123",
+        "OWNER_1": "ABC LLC",
+        "OWNER_2": "ATTN: JANE DOE",
+    })
+
+    assert row["owner_entity_name"] == "ABC LLC"
+
+
+def test_parcel_row_does_not_treat_trustee_as_entity_name():
+    row = baltimore_city.parcel_row({
+        "PIN": "123",
+        "OWNER_1": "SMITH JOHN",
+        "OWNER_2": "TRUSTEE",
+    })
+
+    assert row["owner_type"] == "trust"
+    assert row["owner_entity_name"] is None

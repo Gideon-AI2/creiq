@@ -1,5 +1,5 @@
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,6 +15,7 @@ router = APIRouter()
 Conn = Annotated[psycopg.Connection, Depends(get_conn)]
 V1 = "/api/v1"
 MAX_FEATURES = 5000
+ParcelOwnerType = Literal["government", "llc", "corporation", "institution", "trust", "individual", "unknown"]
 
 
 def _bbox(raw: str) -> tuple[float, float, float, float]:
@@ -327,14 +328,15 @@ def economy(conn: Conn, county_geoid: Annotated[str, PathParam(pattern=r"^\d{5}$
 
 
 _PARCEL_COLUMNS = """
-    parcel_id AS id, source_parcel_id, owner_type, address, zip_code, neighborhood_name, use_group, zoning_code,
+    parcel_id AS id, source_parcel_id, COALESCE(owner_type, 'unknown') AS owner_type,
+    address, zip_code, neighborhood_name, use_group, zoning_code,
     year_built, structure_area_sqft, dwelling_units, assessed_land_value, assessed_improvement_value,
     last_sale_date, last_sale_price, is_vacant_lot, is_vacant_building, lot_area_sqm
 """
 
 
 @router.get(f"{V1}/parcels")
-def parcels(conn: Conn, bbox: str) -> dict:
+def parcels(conn: Conn, bbox: str, owner_type: ParcelOwnerType | None = None) -> dict:
     """Parcels in a map viewport. Refuses viewports wider than about 3 km: zoom in first."""
     west, south, east, north = _bbox(bbox)
     if (east - west) > 0.04 or (north - south) > 0.04:
@@ -344,9 +346,10 @@ def parcels(conn: Conn, bbox: str) -> dict:
         f"""
         SELECT {_PARCEL_COLUMNS}, ST_AsGeoJSON(geom, 6) AS geometry
         FROM property.parcel WHERE geom && ST_MakeEnvelope(%s, %s, %s, %s, 4326)
+          AND (%s::text IS NULL OR COALESCE(owner_type, 'unknown') = %s)
         ORDER BY parcel_id LIMIT %s
         """,  # noqa: S608
-        (west, south, east, north, MAX_FEATURES + 1),
+        (west, south, east, north, owner_type, owner_type, MAX_FEATURES + 1),
     ).fetchall()
     return _collection(rows[:MAX_FEATURES], truncated=len(rows) > MAX_FEATURES)
 
@@ -357,7 +360,8 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         # _PARCEL_COLUMNS is a module constant, not user input.
         f"""
         SELECT {_PARCEL_COLUMNS},
-               CASE WHEN owner_type NOT IN ('individual', 'unknown') THEN owner_name END AS owner_name,
+               CASE WHEN owner_type IN ('llc', 'corporation', 'government', 'institution')
+                    THEN owner_entity_name END AS owner_name,
                jurisdiction_geoid, ST_AsGeoJSON(geom, 6) AS geometry,
                ST_X(centroid) AS lon, ST_Y(centroid) AS lat
         FROM property.parcel WHERE parcel_id = %s
