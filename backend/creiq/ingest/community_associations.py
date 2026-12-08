@@ -24,11 +24,11 @@ _FIELD_ALIASES = {
     "state": ("state",),
     "zip": ("zip", "zipcode", "postalcode"),
     "website": ("website", "webaddress", "url"),
-    "council_districts": ("councildistricts", "councildistrict"),
+    "council_districts": ("councildistricts", "citycouncildistricts", "councildistrict"),
     "community_category": ("communitycategory", "category"),
     "community_subcategory": ("communitysubcategory", "subcategory"),
     "boundary_description": ("organizationboundary", "boundarydescription", "boundary"),
-    "source_last_update": ("sourcelastupdate", "lastupdated", "dateupdated", "updated"),
+    "source_last_update": ("sourcelastupdate", "lastupdated", "lastupdate", "dateupdated", "updated"),
 }
 
 

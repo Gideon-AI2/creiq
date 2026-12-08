@@ -30,6 +30,22 @@ def test_cad_parser_drops_contacts_parses_districts_and_hashes_natural_key():
     )
 
 
+def test_cad_parser_accepts_real_export_headers():
+    content = (
+        '"","Name","Address","City","State","Zip","Contact First Name","Contact Last Name",'
+        '"Phone","Email","Website","Secondary Contact First Name","Secondary Contact Last Name",'
+        '"Secondary Contact Email","Secondary Contact Phone","City Council Districts","President Name",'
+        '"Community Category","Community Subcategory","Organization Boundary","Last Update"\n'
+        '"","Harbor East Association","123 Main St","Baltimore","MD","21201","","","","","","",'
+        '"","","","District 4; District 14","","Residential","Neighborhood","Harbor East","01/02/2025"\n'
+    )
+
+    [record] = parse_cad_csv(content)
+
+    assert record["council_districts"] == ["4", "14"]
+    assert record["source_last_update"].isoformat() == "2025-01-02"
+
+
 def test_cad_duplicate_records_merge_missing_fields():
     content = (
         ",Organization Name,Organization Address,City,State,Zip Code,Website,Council Districts,"
