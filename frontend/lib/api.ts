@@ -46,7 +46,11 @@ export interface ParcelProps {
 
 export interface ParcelDetail extends ParcelProps {
   id: number;
-  sales_count: number;
+  history_loaded: {
+    sales: boolean;
+    permits: boolean;
+  };
+  sales_count: number | null;
   sales: {
     deed_date: string | null;
     price: number | null;
@@ -56,7 +60,7 @@ export interface ParcelDetail extends ParcelProps {
     deed_parcel_count: number;
     deed_total_price: number | null;
   }[];
-  permits_count: number;
+  permits_count: number | null;
   permits: {
     case_number: string | null;
     case_type: string | null;

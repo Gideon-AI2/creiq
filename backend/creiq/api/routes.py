@@ -248,23 +248,31 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         (parcel_id,),
     ).fetchall()
     key = (row["jurisdiction_geoid"], row["source_parcel_id"])
-    row["sales_count"] = conn.execute(
-        sql.SQL("""
-        SELECT count(*)
-        FROM (
-            SELECT DISTINCT ON (sale_key) sale_key, sale_number, parcel_sale_id
+    history_loaded_tables = trade_area.county_dataset_coverage(
+        conn, row["jurisdiction_geoid"], ["property.parcel_sale", "property.permit"]
+    )
+    row["history_loaded"] = {
+        "sales": history_loaded_tables["property.parcel_sale"],
+        "permits": history_loaded_tables["property.permit"],
+    }
+    if row["history_loaded"]["sales"]:
+        row["sales_count"] = conn.execute(
+            sql.SQL("""
+            SELECT count(*)
             FROM (
-                SELECT {deed_key_sql} AS sale_key, s.sale_number, s.parcel_sale_id
-                FROM property.parcel_sale s
-                WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
-            ) sales
-            ORDER BY sale_key, sale_number DESC NULLS LAST, parcel_sale_id DESC
-        ) deduplicated_sales
-        """).format(deed_key_sql=sql.SQL(trade_area._REAL_DEED_KEY_SQL)),
-        key,
-    ).fetchone()["count"]
-    row["sales"] = conn.execute(
-        sql.SQL("""
+                SELECT DISTINCT ON (sale_key) sale_key, sale_number, parcel_sale_id
+                FROM (
+                    SELECT {deed_key_sql} AS sale_key, s.sale_number, s.parcel_sale_id
+                    FROM property.parcel_sale s
+                    WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
+                ) sales
+                ORDER BY sale_key, sale_number DESC NULLS LAST, parcel_sale_id DESC
+            ) deduplicated_sales
+            """).format(deed_key_sql=sql.SQL(trade_area._REAL_DEED_KEY_SQL)),
+            key,
+        ).fetchone()["count"]
+        row["sales"] = conn.execute(
+            sql.SQL("""
         SELECT s.deed_date, s.price, s.conveyance_type, s.is_arms_length, s.sale_number,
                CASE
                    WHEN {real_deed_condition_sql}
@@ -304,26 +312,33 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
             deed_key_sql=sql.SQL(trade_area._REAL_DEED_KEY_SQL),
             real_deed_condition_sql=sql.SQL(trade_area._REAL_DEED_CONDITION_SQL),
         ),
-        key,
-    ).fetchall()
-    row["permits_count"] = conn.execute(
-        """
-        SELECT count(*) FROM property.permit
-        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
-        """,
-        key,
-    ).fetchone()["count"]
-    row["permits"] = conn.execute(
-        """
-        SELECT case_number, case_type, permit_type, description, declared_cost, issued_date,
-               expiration_date, existing_use, proposed_use, reference_url
-        FROM property.permit
-        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
-        ORDER BY (issued_date > current_date) NULLS LAST, issued_date DESC NULLS LAST, permit_id DESC
-        LIMIT 10
-        """,
-        key,
-    ).fetchall()
+            key,
+        ).fetchall()
+    else:
+        row["sales_count"] = None
+        row["sales"] = []
+    if row["history_loaded"]["permits"]:
+        row["permits_count"] = conn.execute(
+            """
+            SELECT count(*) FROM property.permit
+            WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+            """,
+            key,
+        ).fetchone()["count"]
+        row["permits"] = conn.execute(
+            """
+            SELECT case_number, case_type, permit_type, description, declared_cost, issued_date,
+                   expiration_date, existing_use, proposed_use, reference_url
+            FROM property.permit
+            WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
+            ORDER BY (issued_date > current_date) NULLS LAST, issued_date DESC NULLS LAST, permit_id DESC
+            LIMIT 10
+            """,
+            key,
+        ).fetchall()
+    else:
+        row["permits_count"] = None
+        row["permits"] = []
     for permit in row["permits"]:
         permit["cost_implausible"] = (
             permit["declared_cost"] is not None

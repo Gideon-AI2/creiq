@@ -49,13 +49,14 @@ function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], foo
 function appendSalesHistory(
   root: HTMLElement,
   sales: NonNullable<Awaited<ReturnType<typeof api.parcel>>["sales"]>,
-  totalCount: number,
+  totalCount: number | null,
+  historyLoaded: boolean,
 ) {
   const title = document.createElement("h4");
-  title.textContent = `Recent sales (${totalCount})`;
-  if (sales.length === 0) {
+  title.textContent = totalCount === null ? "Recent sales" : `Recent sales (${totalCount})`;
+  if (!historyLoaded || sales.length === 0) {
     const empty = document.createElement("p");
-    empty.textContent = "No records found.";
+    empty.textContent = historyLoaded ? "No records found." : "Sales history not loaded for this area";
     root.append(title, empty);
     return;
   }
@@ -97,13 +98,14 @@ function permitLink(url: string | null) {
 function appendPermitHistory(
   root: HTMLElement,
   permits: NonNullable<Awaited<ReturnType<typeof api.parcel>>["permits"]>,
-  totalCount: number,
+  totalCount: number | null,
+  historyLoaded: boolean,
 ) {
   const title = document.createElement("h4");
-  title.textContent = `Recent permits (${totalCount})`;
-  if (permits.length === 0) {
+  title.textContent = totalCount === null ? "Recent permits" : `Recent permits (${totalCount})`;
+  if (!historyLoaded || permits.length === 0) {
     const empty = document.createElement("p");
-    empty.textContent = "No records found.";
+    empty.textContent = historyLoaded ? "No records found." : "Permits history not loaded for this area";
     root.append(title, empty);
     return;
   }
@@ -249,8 +251,12 @@ export function MapWorkspace() {
         if (Number.isSafeInteger(parcelId)) {
           api.parcel(parcelId).then((detail) => {
             if (!popup.isOpen()) return;
-            appendSalesHistory(content, detail.sales.slice(0, 5), detail.sales_count);
-            appendPermitHistory(content, detail.permits.slice(0, 5), detail.permits_count);
+            appendSalesHistory(
+              content, detail.sales.slice(0, 5), detail.sales_count, detail.history_loaded.sales,
+            );
+            appendPermitHistory(
+              content, detail.permits.slice(0, 5), detail.permits_count, detail.history_loaded.permits,
+            );
             const source = document.createElement("small");
             source.textContent = "Sales and permits: Baltimore City DHCD CoDeMap (license unverified)";
             content.append(source);

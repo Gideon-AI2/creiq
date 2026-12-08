@@ -161,6 +161,20 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+        no_history_parcel_id = conn.execute(
+            """
+            INSERT INTO property.parcel (
+                jurisdiction_geoid, source_parcel_id, address, lot_area_sqm, geom, centroid, ingestion_run_id
+            )
+            VALUES (
+                '24005', 'no-history-pin', '3 Test Street', 100,
+                ST_Multi(ST_MakeEnvelope(-76.6125, 39.294, -76.6115, 39.296, 4326)),
+                ST_SetSRID(ST_MakePoint(-76.612, 39.295), 4326), %s
+            )
+            RETURNING parcel_id
+            """,
+            (run.ingestion_run_id,),
+        ).fetchone()["parcel_id"]
 
     with ingestion_run(
         conn, dataset_key="baltimore_sales_history", coverage_key="county:24510",
@@ -241,6 +255,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert by_case_type["Plumbing"]["declared_cost"] is None
 
     detail = parcel_detail(conn, parcel_id)
+    assert detail["history_loaded"] == {"sales": True, "permits": True}
     assert detail["sales_count"] == 5
     assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
@@ -259,6 +274,12 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     placeholder_sale_2 = next(sale for sale in detail_2["sales"] if sale["sale_number"] == 2)
     assert placeholder_sale_2["deed_parcel_count"] == 1
     assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)
+    unloaded_detail = parcel_detail(conn, no_history_parcel_id)
+    assert unloaded_detail["history_loaded"] == {"sales": False, "permits": False}
+    assert unloaded_detail["sales_count"] is None
+    assert unloaded_detail["sales"] == []
+    assert unloaded_detail["permits_count"] is None
+    assert unloaded_detail["permits"] == []
     old_sale = next(sale for sale in detail["sales"] if sale["sale_number"] == 4)
     assert old_sale["deed_parcel_count"] == 1
     assert old_sale["deed_total_price"] == pytest.approx(400000)

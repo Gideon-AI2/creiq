@@ -262,6 +262,17 @@ SELECT loaded.target_table, loaded.known,
 FROM loaded, ta
 """
 
+_COUNTY_COVERAGE_SQL = """
+SELECT d.target_table,
+       bool_and(g.geography_id IS NOT NULL AND r.parameters->>'limit' IS NULL) AS known
+FROM meta.ingestion_run r
+JOIN meta.dataset d USING (dataset_id)
+LEFT JOIN geo.geography g ON g.geography_type = 'county' AND r.coverage_key = 'county:' || g.geoid
+WHERE r.is_current AND d.target_table = ANY(%s)
+  AND r.coverage_key = 'county:' || %s
+GROUP BY d.target_table
+"""
+
 
 def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, float | None]:
     """Share of the area lying in counties where each point/parcel table is fully loaded.
@@ -275,6 +286,17 @@ def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, f
     for row in conn.execute(_COVERAGE_SQL, (area_geojson, tables)):
         ratios[row["target_table"]] = min(row["ratio"] or 0.0, 1.0) if row["known"] else None
     return ratios
+
+
+def county_dataset_coverage(
+    conn: psycopg.Connection,
+    jurisdiction_geoid: str,
+    tables: list[str],
+) -> dict[str, bool]:
+    loaded = {table: False for table in tables}
+    for row in conn.execute(_COUNTY_COVERAGE_SQL, (tables, jurisdiction_geoid)):
+        loaded[row["target_table"]] = row["known"]
+    return loaded
 
 
 def _joint_coverage(history_coverage: float | None, parcel_coverage: float | None) -> float | None:
