@@ -191,6 +191,8 @@ def site(conn: Conn, parcel_id: int) -> dict:
         "assessed_total_value": assessed_total,
         "last_sale_date": detail["last_sale_date"],
         "last_sale_price": detail["last_sale_price"],
+        "history_loaded": detail["history_loaded"],
+        "history_partial": detail["history_partial"],
         "owner_type": owner_type,
         "owner_entity_name": owner_entity_name,
         "neighborhood": detail["neighborhood_name"],

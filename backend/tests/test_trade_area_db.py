@@ -678,6 +678,9 @@ def test_underwriting_persistence_and_site_never_expose_party_names(conn):
     assert response["parcel"]["owner_type"] == "llc"
     assert response["parcel"]["owner_entity_name"] == "Harbor East Holdings LLC"
     assert response["parcel"]["assessed_total_value"] == 1200000
+    detail = parcel_detail(conn, parcel_id)
+    assert response["parcel"]["history_loaded"] == detail["history_loaded"]
+    assert response["parcel"]["history_partial"] == detail["history_partial"]
     response_json = json.dumps(response, default=str)
     assert "Jane Doe" not in response_json
     assert "123 Private Mailing Address" not in response_json
