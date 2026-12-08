@@ -173,6 +173,22 @@ def test_qcew_csv_maps_empty_cells_to_none():
     assert record["oty_month3_emplvl_pct_chg"] is None
 
 
+def test_qcew_csv_nulls_suppressed_comparison_values():
+    content = (
+        "area_fips,own_code,industry_code,agglvl_code,size_code,year,qtr,disclosure_code,"
+        "qtrly_estabs,month1_emplvl,month2_emplvl,month3_emplvl,total_qtrly_wages,avg_wkly_wage,"
+        "lq_month3_emplvl,lq_disclosure_code,oty_month3_emplvl_pct_chg,oty_disclosure_code\n"
+        "24510,5,62,74,0,2025,1,,10,100,100,100,1000,2000,0,N,1.5,\n"
+        "24510,5,54,74,0,2025,1,,10,100,100,100,1000,2000,1.25,,0,N\n"
+    )
+    lq_suppressed, oty_suppressed = parse_qcew_csv(content, "24510")
+
+    assert lq_suppressed["lq_month3_emplvl"] is None
+    assert lq_suppressed["oty_month3_emplvl_pct_chg"] == pytest.approx(1.5)
+    assert oty_suppressed["lq_month3_emplvl"] == pytest.approx(1.25)
+    assert oty_suppressed["oty_month3_emplvl_pct_chg"] is None
+
+
 def test_qcew_industry_title_parser():
     assert parse_industry_titles("industry_code,industry_title\n10,Total covered\n") == [
         {"industry_code": "10", "title": "Total covered"}

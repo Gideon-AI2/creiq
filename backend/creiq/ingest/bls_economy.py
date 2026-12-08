@@ -67,6 +67,8 @@ def parse_qcew_csv(
         industry_code = _cell(row, "industry_code")
         agglvl_code = _cell(row, "agglvl_code")
         size_code = _cell(row, "size_code")
+        lq_disclosure_code = _cell(row, "lq_disclosure_code")
+        oty_disclosure_code = _cell(row, "oty_disclosure_code")
         if row_year is None or row_qtr is None or not all((own_code, industry_code, agglvl_code, size_code)):
             continue
         if row_fips and row_fips.zfill(5) != area_fips.zfill(5):
@@ -86,8 +88,14 @@ def parse_qcew_csv(
             "month3_emplvl": _integer(_cell(row, "month3_emplvl")),
             "total_qtrly_wages": _integer(_cell(row, "total_qtrly_wages")),
             "avg_wkly_wage": _integer(_cell(row, "avg_wkly_wage")),
-            "lq_month3_emplvl": _number(_cell(row, "lq_month3_emplvl")),
-            "oty_month3_emplvl_pct_chg": _number(_cell(row, "oty_month3_emplvl_pct_chg")),
+            "lq_month3_emplvl": (
+                None if lq_disclosure_code == "N" else _number(_cell(row, "lq_month3_emplvl"))
+            ),
+            "oty_month3_emplvl_pct_chg": (
+                None
+                if oty_disclosure_code == "N"
+                else _number(_cell(row, "oty_month3_emplvl_pct_chg"))
+            ),
         })
     return records
 
