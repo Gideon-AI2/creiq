@@ -734,19 +734,20 @@ def _sensitivity(inputs: DealInputs, summary: dict, year1: dict, year2: dict) ->
         cap = stab_cap + cap_change
         profit_values.append(
             [None] * len(_NOI_CHANGES)
-            if cap <= 0
+            if cap <= 0 or net_tdc <= 0
             else [
                 (unabated_noi * (1 + noi_change) / cap + pv_credit - net_tdc) / net_tdc
                 for noi_change in _NOI_CHANGES
             ]
         )
-    yield_values = [
-        [
-            noi * (1 + noi_change) / (net_tdc * (1 + cost_change))
-            for noi_change in _NOI_CHANGES
-        ]
-        for cost_change in _NOI_CHANGES
-    ]
+    yield_values = []
+    for cost_change in _NOI_CHANGES:
+        denominator = net_tdc * (1 + cost_change)
+        yield_values.append(
+            [None] * len(_NOI_CHANGES)
+            if denominator <= 0
+            else [noi * (1 + noi_change) / denominator for noi_change in _NOI_CHANGES]
+        )
     residual_land = []
     for change in _EXIT_CHANGES:
         cap = stab_cap + change
@@ -982,6 +983,7 @@ def run(inputs: DealInputs) -> dict:
     )
     stabilized_value = annual[0]["value_stabilized"]
     development_profit = stabilized_value - net_tdc
+    unabated_yield_on_cost = _ratio(y2["unabated_noi"], net_tdc)
     guidance_position = _ratio(tdc - inputs.guidance.tdc_low, inputs.guidance.tdc_high - inputs.guidance.tdc_low)
     summary = {
         "units": units,
@@ -1021,8 +1023,12 @@ def run(inputs: DealInputs) -> dict:
         "development_profit": development_profit,
         "profit_on_cost": _ratio(development_profit, net_tdc),
         "yield_on_cost": _ratio(y2["noi"], net_tdc),
-        "unabated_yield_on_cost": _ratio(y2["unabated_noi"], net_tdc),
-        "development_spread": _ratio(y2["unabated_noi"], net_tdc) - inputs.valuation.stabilized_cap,
+        "unabated_yield_on_cost": unabated_yield_on_cost,
+        "development_spread": (
+            unabated_yield_on_cost - inputs.valuation.stabilized_cap
+            if unabated_yield_on_cost is not None
+            else None
+        ),
         "residual_land_value": stabilized_value / (1 + inputs.valuation.target_profit_on_cost)
         - (net_tdc - land_price),
         "residual_vs_land": stabilized_value / (1 + inputs.valuation.target_profit_on_cost)

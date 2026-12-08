@@ -293,6 +293,25 @@ def test_nonpositive_cap_scenarios_return_null_metrics():
     assert invalid_residual["vs_land"] is None
 
 
+def test_empty_budget_returns_strict_json_with_null_tdc_ratios():
+    input_data = _inputs().model_dump(mode="json")
+    input_data["budget"] = []
+    result = run(DealInputs.model_validate(input_data))
+
+    json.dumps(result, allow_nan=False)
+    assert result["summary"]["development_spread"] is None
+    assert all(
+        value is None
+        for row in result["sensitivity"]["profit_on_cost"]["values"]
+        for value in row
+    )
+    assert all(
+        value is None
+        for row in result["sensitivity"]["yield_on_cost"]["values"]
+        for value in row
+    )
+
+
 def test_input_validation():
     with pytest.raises(ValueError):
         Timing(start_date=date(2025, 1, 1), construction_months=40, sale_year=5)
