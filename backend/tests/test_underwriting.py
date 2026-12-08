@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 from datetime import date
@@ -240,6 +241,22 @@ def test_nmtc_credit_schedule_and_net_tdc():
         result["summary"]["tdc"] - result["nmtc"]["counted_total"]
     )
     assert result["pro_forma"]["years"][0]["pv_credit"] > 0
+
+
+def test_long_abatement_includes_future_retained_credits():
+    inputs_11 = _inputs().model_dump(mode="json")
+    inputs_11["taxes"]["abatement_years"] = 11
+    result_11 = run(DealInputs.model_validate(inputs_11))
+
+    inputs_15 = _inputs().model_dump(mode="json")
+    inputs_15["taxes"]["abatement_years"] = 15
+    result_15 = run(DealInputs.model_validate(inputs_15))
+
+    year1_pv_credit_11 = result_11["pro_forma"]["years"][0]["pv_credit"]
+    year1_pv_credit_15 = result_15["pro_forma"]["years"][0]["pv_credit"]
+    assert year1_pv_credit_15 > year1_pv_credit_11
+    assert all(math.isfinite(row["pv_credit"]) for row in result_15["pro_forma"]["years"])
+    assert len(result_15["pro_forma"]["years"]) == 11
 
 
 def test_input_validation():

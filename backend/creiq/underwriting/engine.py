@@ -395,6 +395,7 @@ def _pro_forma(
     construction_rate = inputs.construction_loan.index_rate + inputs.construction_loan.spread
     assessed_value = inputs.taxes.assessment_ratio_of_tdc * tdc
     retained_credit_by_year: dict[int, float] = {}
+    credit_horizon = max(11, inputs.taxes.abatement_years)
     annual: list[dict] = []
     for year in range(1, 13):
         income_factor = (1 + inputs.revenue.income_escalation) ** (year - 1)
@@ -539,13 +540,25 @@ def _pro_forma(
             }
         )
 
+    for credit_year in range(13, credit_horizon + 1):
+        expense_factor = (1 + inputs.opex.expense_escalation) ** (credit_year - 1)
+        abatement_credit = -(
+            inputs.taxes.abatement_pct
+            * inputs.taxes.city_rate
+            * max(0.0, assessed_value - inputs.taxes.predevelopment_assessed_value)
+            * expense_factor
+        )
+        retained_credit_by_year[credit_year] = -abatement_credit * (
+            1 - pro_rata * (1 - inputs.revenue.retail_vacancy_stabilized)
+        )
+
     for row in annual:
         year = row["year"]
         forward_noi = annual[year]["unabated_noi"] if year < 12 else None
         pv_credit = sum(
             retained_credit_by_year[credit_year]
             / (1 + inputs.valuation.credit_discount_rate) ** (credit_year - year)
-            for credit_year in range(year + 1, 12)
+            for credit_year in range(year + 1, credit_horizon + 1)
         )
         row["forward_noi"] = forward_noi
         row["pv_credit"] = pv_credit
