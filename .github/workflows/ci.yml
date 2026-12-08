@@ -37,7 +37,7 @@ jobs:
           git -c "http.extraheader=$auth" clone --quiet --depth 1 --no-checkout "$url" .
           git -c "http.extraheader=$auth" fetch --quiet --depth 1 origin "$GITHUB_REF"
           git checkout --quiet FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -63,7 +63,7 @@ jobs:
           git -c "http.extraheader=$auth" clone --quiet --depth 1 --no-checkout "$url" .
           git -c "http.extraheader=$auth" fetch --quiet --depth 1 origin "$GITHUB_REF"
           git checkout --quiet FETCH_HEAD
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
