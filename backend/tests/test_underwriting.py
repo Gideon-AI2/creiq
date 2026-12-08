@@ -168,6 +168,16 @@ def test_xirr_matches_annual_and_irregular_cash_flows():
     assert xirr([-100, -10], [date(2025, 1, 1), date(2026, 1, 1)]) is None
 
 
+def test_xirr_finds_bracket_when_endpoint_signs_match():
+    flows = [-100, 230, -132]
+    dates = [date(2025, 1, 1), date(2026, 1, 1), date(2027, 1, 1)]
+    result = xirr(flows, dates)
+
+    assert result == pytest.approx(0.1, abs=1e-9)
+    npv = sum(flow / (1 + result) ** ((day - dates[0]).days / 365) for flow, day in zip(flows, dates, strict=True))
+    assert npv == pytest.approx(0, abs=1e-9)
+
+
 def test_payment_balance_and_edate_helpers():
     payment = pmt(0.01, 12, -1000)
     assert payment == pytest.approx(88.8487886783)

@@ -49,7 +49,27 @@ def xirr(flows: list[float], dates: list[date]) -> float | None:
     if high_value == 0:
         return high
     if low_value * high_value > 0:
-        return None
+        lower_log = math.log1p(low)
+        upper_log = math.log1p(high)
+        brackets = []
+        previous_rate = low
+        previous_value = low_value
+        for index in range(1, 400):
+            log_rate = lower_log + (upper_log - lower_log) * index / 399
+            current_rate = math.expm1(log_rate)
+            current_value = value(current_rate)
+            if current_value == 0:
+                return current_rate
+            if (previous_value < 0 < current_value) or (current_value < 0 < previous_value):
+                brackets.append((previous_rate, current_rate, previous_value, current_value))
+            previous_rate = current_rate
+            previous_value = current_value
+        if not brackets:
+            return None
+        low, high, low_value, high_value = min(
+            brackets,
+            key=lambda bracket: abs((bracket[0] + bracket[1]) / 2 - 0.1),
+        )
 
     rate = 0.1
     if not low < rate < high:
