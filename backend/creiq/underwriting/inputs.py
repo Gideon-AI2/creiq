@@ -133,8 +133,8 @@ class PermanentLoan(InputModel):
 
 
 class Valuation(InputModel):
-    stabilized_cap: float = Field(description="Stabilized capitalization rate.")
-    exit_cap: float = Field(description="Sale capitalization rate.")
+    stabilized_cap: float = Field(gt=0, description="Stabilized capitalization rate.")
+    exit_cap: float = Field(gt=0, description="Sale capitalization rate.")
     cost_of_sale: float = Field(description="Transaction costs as a share of gross sale value.")
     credit_discount_rate: float = Field(description="Discount rate for remaining tax-credit benefits.")
     target_profit_on_cost: float = Field(description="Target profit-on-cost for residual land value.")
