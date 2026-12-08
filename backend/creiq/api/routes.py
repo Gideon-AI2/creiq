@@ -248,12 +248,16 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         (parcel_id,),
     ).fetchall()
     key = (row["jurisdiction_geoid"], row["source_parcel_id"])
-    history_loaded_tables = trade_area.county_dataset_coverage(
+    history_status_tables = trade_area.county_history_status(
         conn, row["jurisdiction_geoid"], ["property.parcel_sale", "property.permit"]
     )
     row["history_loaded"] = {
-        "sales": history_loaded_tables["property.parcel_sale"],
-        "permits": history_loaded_tables["property.permit"],
+        "sales": history_status_tables["property.parcel_sale"]["loaded"],
+        "permits": history_status_tables["property.permit"]["loaded"],
+    }
+    row["history_partial"] = {
+        "sales": history_status_tables["property.parcel_sale"]["partial"],
+        "permits": history_status_tables["property.permit"]["partial"],
     }
     if row["history_loaded"]["sales"]:
         row["sales_count"] = conn.execute(

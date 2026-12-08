@@ -50,6 +50,10 @@ export interface ParcelDetail extends ParcelProps {
     sales: boolean;
     permits: boolean;
   };
+  history_partial: {
+    sales: boolean;
+    permits: boolean;
+  };
   sales_count: number | null;
   sales: {
     deed_date: string | null;

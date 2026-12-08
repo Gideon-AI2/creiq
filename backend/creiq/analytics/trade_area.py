@@ -262,12 +262,11 @@ SELECT loaded.target_table, loaded.known,
 FROM loaded, ta
 """
 
-_COUNTY_COVERAGE_SQL = """
+_COUNTY_HISTORY_STATUS_SQL = """
 SELECT d.target_table,
-       bool_and(g.geography_id IS NOT NULL AND r.parameters->>'limit' IS NULL) AS known
+       bool_or(r.parameters->>'limit' IS NOT NULL) AS partial
 FROM meta.ingestion_run r
 JOIN meta.dataset d USING (dataset_id)
-LEFT JOIN geo.geography g ON g.geography_type = 'county' AND r.coverage_key = 'county:' || g.geoid
 WHERE r.is_current AND d.target_table = ANY(%s)
   AND r.coverage_key = 'county:' || %s
 GROUP BY d.target_table
@@ -288,15 +287,15 @@ def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, f
     return ratios
 
 
-def county_dataset_coverage(
+def county_history_status(
     conn: psycopg.Connection,
     jurisdiction_geoid: str,
     tables: list[str],
-) -> dict[str, bool]:
-    loaded = {table: False for table in tables}
-    for row in conn.execute(_COUNTY_COVERAGE_SQL, (tables, jurisdiction_geoid)):
-        loaded[row["target_table"]] = row["known"]
-    return loaded
+) -> dict[str, dict[str, bool]]:
+    status = {table: {"loaded": False, "partial": False} for table in tables}
+    for row in conn.execute(_COUNTY_HISTORY_STATUS_SQL, (tables, jurisdiction_geoid)):
+        status[row["target_table"]] = {"loaded": True, "partial": row["partial"]}
+    return status
 
 
 def _joint_coverage(history_coverage: float | None, parcel_coverage: float | None) -> float | None:

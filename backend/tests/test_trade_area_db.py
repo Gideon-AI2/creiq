@@ -175,6 +175,20 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
             """,
             (run.ingestion_run_id,),
         ).fetchone()["parcel_id"]
+        sample_history_parcel_id = conn.execute(
+            """
+            INSERT INTO property.parcel (
+                jurisdiction_geoid, source_parcel_id, address, lot_area_sqm, geom, centroid, ingestion_run_id
+            )
+            VALUES (
+                '24003', 'sample-history-pin', '4 Test Street', 100,
+                ST_Multi(ST_MakeEnvelope(-76.701, 39.199, -76.699, 39.201, 4326)),
+                ST_SetSRID(ST_MakePoint(-76.7, 39.2), 4326), %s
+            )
+            RETURNING parcel_id
+            """,
+            (run.ingestion_run_id,),
+        ).fetchone()["parcel_id"]
 
     with ingestion_run(
         conn, dataset_key="baltimore_sales_history", coverage_key="county:24510",
@@ -256,6 +270,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
 
     detail = parcel_detail(conn, parcel_id)
     assert detail["history_loaded"] == {"sales": True, "permits": True}
+    assert detail["history_partial"] == {"sales": False, "permits": False}
     assert detail["sales_count"] == 5
     assert detail["permits_count"] == 5
     assert detail["sales"] and detail["permits"]
@@ -276,6 +291,7 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert placeholder_sale_2["deed_total_price"] == pytest.approx(200000)
     unloaded_detail = parcel_detail(conn, no_history_parcel_id)
     assert unloaded_detail["history_loaded"] == {"sales": False, "permits": False}
+    assert unloaded_detail["history_partial"] == {"sales": False, "permits": False}
     assert unloaded_detail["sales_count"] is None
     assert unloaded_detail["sales"] == []
     assert unloaded_detail["permits_count"] is None
@@ -287,3 +303,41 @@ def test_market_activity_and_parcel_detail_hide_party_names(conn):
     assert detail["permits"][-1]["case_number"] == "CASE-FUTURE"
     bad_permit = next(permit for permit in detail["permits"] if permit["case_number"] == "CASE-BAD")
     assert bad_permit["cost_implausible"] is True
+
+    with ingestion_run(
+        conn, dataset_key="baltimore_sales_history", coverage_key="county:24003",
+        geographic_coverage="test", vintage="unknown", source_url="test://", parameters={"limit": 1},
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO property.parcel_sale (
+                jurisdiction_geoid, source_record_id, source_parcel_id, sale_number, deed_date, price,
+                conveyance_type, is_arms_length, ingestion_run_id
+            )
+            VALUES ('24003', 'sale-sample', 'sample-history-pin', 1, current_date - 5,
+                    50000, 'ARMS LENGTH', true, %s)
+            """,
+            (run.ingestion_run_id,),
+        )
+    with ingestion_run(
+        conn, dataset_key="baltimore_permits", coverage_key="county:24003",
+        geographic_coverage="test", vintage="unknown", source_url="test://", parameters={"limit": 1},
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO property.permit (
+                jurisdiction_geoid, source_record_id, source_parcel_id, case_number, case_type,
+                declared_cost, issued_date, ingestion_run_id
+            )
+            VALUES ('24003', 'permit-sample', 'sample-history-pin', 'CASE-SAMPLE', 'Building',
+                    10000, current_date - 2, %s)
+            """,
+            (run.ingestion_run_id,),
+        )
+    sample_detail = parcel_detail(conn, sample_history_parcel_id)
+    assert sample_detail["history_loaded"] == {"sales": True, "permits": True}
+    assert sample_detail["history_partial"] == {"sales": True, "permits": True}
+    assert sample_detail["sales_count"] == 1
+    assert sample_detail["sales"][0]["price"] == pytest.approx(50000)
+    assert sample_detail["permits_count"] == 1
+    assert sample_detail["permits"][0]["case_number"] == "CASE-SAMPLE"
