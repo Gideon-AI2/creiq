@@ -1,0 +1,219 @@
+# CREIQ Data Source & Integration Registry (machine-readable).
+# Single source of truth: `creiq-ingest sync-registry` loads this into meta.data_source / meta.dataset,
+# and docs/04-data-source-registry.md explains it.
+#
+# access_class: public | licensed | proprietary
+# license_verified: true when the licence is established by statute (U.S. federal works,
+#   17 U.S.C. 105) or by a licence statement shipped with the data (OSM). When false the dataset
+#   may be used for internal analysis but must not be redistributed until confirmed.
+# status: integrated (an ingestion job exists) | planned (identified, no job yet)
+
+sources:
+  - source_key: census_tiger
+    name: TIGER/Line Shapefiles
+    publisher: U.S. Census Bureau
+    homepage_url: https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html
+    access_class: public
+    license_name: U.S. Government work (public domain)
+    license_url: https://www.census.gov/data/developers/about/terms-of-service.html
+    license_restrictions: None on the data. Census asks for attribution and prohibits implying endorsement.
+    license_verified: true
+    datasets:
+      - dataset_key: tiger_county
+        name: County boundaries
+        target_table: geo.geography
+        update_frequency: annual
+        status: integrated
+      - dataset_key: tiger_tract
+        name: Census tract boundaries
+        target_table: geo.geography
+        update_frequency: annual
+        status: integrated
+      - dataset_key: tiger_block_group
+        name: Census block group boundaries
+        target_table: geo.geography
+        update_frequency: annual
+        status: integrated
+
+  - source_key: census_tigerweb
+    name: TIGERweb REST services
+    publisher: U.S. Census Bureau
+    homepage_url: https://tigerweb.geo.census.gov/tigerwebmain/TIGERweb_restmapservice.html
+    access_class: public
+    license_name: U.S. Government work (public domain)
+    license_url: https://www.census.gov/data/developers/about/terms-of-service.html
+    license_restrictions: None on the data.
+    license_verified: true
+    datasets:
+      - dataset_key: tigerweb_zcta
+        name: 2020 ZIP Code Tabulation Areas
+        description: ZCTAs approximate USPS ZIP code delivery areas; they are not ZIP codes.
+        target_table: geo.geography
+        update_frequency: decennial
+        status: integrated
+
+  - source_key: census_acs5
+    name: American Community Survey 5-year, table-based summary file
+    publisher: U.S. Census Bureau
+    homepage_url: https://www.census.gov/programs-surveys/acs/data/summary-file.html
+    access_class: public
+    license_name: U.S. Government work (public domain)
+    license_url: https://www.census.gov/data/developers/about/terms-of-service.html
+    license_restrictions: None on the data. Estimates are sample-based and carry margins of error.
+    license_verified: true
+    notes: >-
+      The table-based summary file is used instead of api.census.gov because the API rejects
+      requests without a key (observed 2026-12: HTTP 302 to missing_key.html). The summary file
+      needs no key and is national, so the same job scales to nationwide coverage.
+    datasets:
+      - dataset_key: acs5_demographics
+        name: ACS 5-year demographic, income, housing and labour-force estimates
+        target_table: demo.observation
+        update_frequency: annual
+        status: integrated
+
+  - source_key: census_lodes
+    name: LEHD Origin-Destination Employment Statistics (LODES8)
+    publisher: U.S. Census Bureau, Center for Economic Studies
+    homepage_url: https://lehd.ces.census.gov/data/
+    access_class: public
+    license_name: U.S. Government work (public domain)
+    license_url: https://lehd.ces.census.gov/data/
+    license_restrictions: >-
+      None on the data. Block-level counts are synthetically noised for confidentiality, so small-area
+      job counts are approximate.
+    license_verified: true
+    datasets:
+      - dataset_key: lodes_wac
+        name: Workplace Area Characteristics (jobs by workplace block)
+        target_table: demo.observation
+        update_frequency: annual
+        status: integrated
+      - dataset_key: lodes_od
+        name: Origin-Destination (home block to work block flows)
+        target_table: null
+        update_frequency: annual
+        status: planned
+
+  - source_key: baltimore_open_data
+    name: Open Baltimore (City of Baltimore ArcGIS Online organisation)
+    publisher: City of Baltimore
+    homepage_url: https://data.baltimorecity.gov/
+    access_class: public
+    license_name: Not stated on the service items
+    license_url: null
+    license_restrictions: >-
+      UNVERIFIED. The ArcGIS items for the layers below are public but carry no licence statement
+      (licenseInfo is empty). Treat as internal-analysis-only until the City's terms are confirmed
+      in writing; do not redistribute raw records.
+    license_verified: false
+    datasets:
+      - dataset_key: baltimore_neighborhoods
+        name: Neighborhood Statistical Area (NSA) boundaries
+        target_table: geo.geography
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: baltimore_parcels
+        name: Real Property Parcel Map
+        description: Parcel polygons joined to the city real property file (assessment, use, sale).
+        target_table: property.parcel
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: baltimore_zoning
+        name: Zoning districts
+        target_table: property.zoning_district
+        update_frequency: irregular
+        status: integrated
+      - dataset_key: baltimore_liquor_licenses
+        name: Liquor licensed establishments
+        target_table: null
+        update_frequency: irregular
+        status: planned
+
+  - source_key: osm
+    name: OpenStreetMap (Geofabrik regional extracts)
+    publisher: OpenStreetMap contributors; extract by Geofabrik GmbH
+    homepage_url: https://download.geofabrik.de/
+    access_class: public
+    license_name: Open Database License (ODbL) 1.0
+    license_url: https://www.openstreetmap.org/copyright
+    license_restrictions: >-
+      Attribution to OpenStreetMap contributors is required. Share-alike applies to derived
+      databases that are publicly used; keep OSM-derived tables separable from licensed data.
+    license_verified: true
+    notes: >-
+      Volunteer-maintained. Coverage of businesses is incomplete and uneven, and closures lag.
+      It is a starting inventory, not a verified tenant roster.
+    datasets:
+      - dataset_key: osm_establishments
+        name: Retail, food, service and other points of interest
+        target_table: business.establishment
+        update_frequency: daily (extract)
+        status: integrated
+
+  - source_key: md_sdat
+    name: Maryland SDAT real property and CAMA data (MD iMAP)
+    publisher: Maryland Department of Planning / SDAT
+    homepage_url: https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre
+    access_class: public
+    license_name: Not yet reviewed
+    license_url: null
+    license_restrictions: UNVERIFIED. Needed for Baltimore County and statewide expansion.
+    license_verified: false
+    datasets:
+      - dataset_key: md_parcels
+        name: Statewide parcel points and CAMA attributes
+        target_table: property.parcel
+        update_frequency: monthly
+        status: planned
+
+  - source_key: bls_cex
+    name: Consumer Expenditure Surveys
+    publisher: U.S. Bureau of Labor Statistics
+    homepage_url: https://www.bls.gov/cex/
+    access_class: public
+    license_name: Not yet reviewed
+    license_url: null
+    license_restrictions: UNVERIFIED. National and regional tables only; no small-area detail.
+    license_verified: false
+    notes: Input to the planned consumer-spending model. Small-area spending will be a CREIQ estimate.
+    datasets:
+      - dataset_key: cex_tables
+        name: Expenditure by income class and region
+        target_table: null
+        update_frequency: annual
+        status: planned
+
+  - source_key: mobility_vendor
+    name: Device-location / visitation panel (vendor not selected)
+    publisher: To be selected
+    homepage_url: null
+    access_class: licensed
+    license_name: Commercial licence required
+    license_url: null
+    license_restrictions: >-
+      No public source provides visits, unique visitors, dwell time or visitor origins. The Foot
+      Traffic module cannot produce results until a vendor is licensed. Nothing is ingested.
+    license_verified: false
+    datasets:
+      - dataset_key: mobility_visits
+        name: Place-level visits and visitor origins
+        target_table: null
+        update_frequency: vendor-defined
+        status: planned
+
+  - source_key: creiq_models
+    name: CREIQ derived estimates
+    publisher: CREIQ
+    homepage_url: null
+    access_class: proprietary
+    license_name: Proprietary
+    license_url: null
+    license_restrictions: Derived from the sources above; inherits their restrictions.
+    license_verified: true
+    datasets:
+      - dataset_key: creiq_trade_area_estimates
+        name: Trade-area apportionment estimates (computed on request, not stored)
+        target_table: null
+        update_frequency: on request
+        status: integrated

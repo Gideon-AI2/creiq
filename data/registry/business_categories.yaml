@@ -1,0 +1,79 @@
+# CREIQ business category taxonomy (two levels) and the OpenStreetMap tag mapping onto it.
+# A CREIQ classification, not NAICS. A NAICS crosswalk is planned (docs/08-roadmap.md).
+# `match` entries are "key=value" OSM tags; "key=*" matches any value not matched more specifically.
+
+categories:
+  - key: food_beverage
+    name: Food & Beverage
+    children:
+      - {key: restaurant, name: Full-Service Restaurant, match: [amenity=restaurant]}
+      - {key: limited_service_restaurant, name: Limited-Service Restaurant, match: [amenity=fast_food, amenity=food_court]}
+      - {key: cafe_coffee, name: Cafe & Coffee, match: [amenity=cafe, shop=coffee, shop=tea]}
+      - {key: bar_nightlife, name: Bar & Nightlife, match: [amenity=bar, amenity=pub, amenity=nightclub, amenity=biergarten]}
+      - {key: dessert_bakery, name: Bakery & Dessert, match: [shop=bakery, amenity=ice_cream, shop=pastry, shop=confectionery, shop=chocolate]}
+  - key: grocery_convenience
+    name: Grocery & Convenience
+    children:
+      - {key: supermarket, name: Supermarket & Grocery, match: [shop=supermarket, shop=grocery, shop=greengrocer, shop=wholesale]}
+      - {key: convenience, name: Convenience Store, match: [shop=convenience, shop=kiosk, shop=general]}
+      - {key: specialty_food, name: Specialty Food, match: [shop=butcher, shop=seafood, shop=deli, shop=cheese, shop=health_food, shop=farm, shop=spices]}
+      - {key: liquor, name: Beer, Wine & Liquor, match: [shop=alcohol, shop=wine, shop=beverages]}
+  - key: general_merchandise
+    name: General Merchandise
+    children:
+      - {key: department_store, name: Department Store, match: [shop=department_store]}
+      - {key: discount_variety, name: Discount & Variety, match: [shop=variety_store, shop=second_hand, shop=charity, shop=pawnbroker]}
+      - {key: shopping_center, name: Shopping Center, match: [shop=mall]}
+  - key: apparel_accessories
+    name: Apparel & Accessories
+    children:
+      - {key: clothing, name: Clothing, match: [shop=clothes, shop=fashion, shop=boutique, shop=tailor]}
+      - {key: shoes, name: Shoes, match: [shop=shoes]}
+      - {key: jewelry_accessories, name: Jewelry & Accessories, match: [shop=jewelry, shop=bag, shop=watches, shop=fashion_accessories]}
+  - key: health_personal_care
+    name: Health & Personal Care
+    children:
+      - {key: pharmacy, name: Pharmacy & Drug Store, match: [amenity=pharmacy, shop=chemist]}
+      - {key: beauty_salon, name: Hair, Beauty & Salon, match: [shop=hairdresser, shop=beauty, shop=cosmetics, shop=massage, shop=tattoo, shop=perfumery]}
+      - {key: optical_medical_retail, name: Optical & Medical Retail, match: [shop=optician, shop=medical_supply, shop=hearing_aids, shop=nutrition_supplements]}
+      - {key: medical_services, name: Medical & Dental Services, match: [amenity=clinic, amenity=dentist, amenity=doctors, amenity=veterinary]}
+  - key: home_hardware
+    name: Home, Hardware & Furnishings
+    children:
+      - {key: hardware_improvement, name: Hardware & Home Improvement, match: [shop=hardware, shop=doityourself, shop=paint, shop=garden_centre, shop=trade]}
+      - {key: furniture_furnishings, name: Furniture & Home Furnishings, match: [shop=furniture, shop=interior_decoration, shop=bed, shop=carpet, shop=kitchen, shop=houseware, shop=antiques]}
+      - {key: electronics_appliances, name: Electronics & Appliances, match: [shop=electronics, shop=mobile_phone, shop=computer, shop=appliance, shop=hifi]}
+  - key: leisure_specialty
+    name: Leisure & Specialty Retail
+    children:
+      - {key: books_music_hobby, name: Books, Music & Hobby, match: [shop=books, shop=music, shop=musical_instrument, shop=games, shop=toys, shop=craft, shop=art, shop=video_games]}
+      - {key: sporting_outdoor, name: Sporting Goods & Outdoor, match: [shop=sports, shop=bicycle, shop=outdoor]}
+      - {key: gift_florist, name: Gift, Florist & Stationery, match: [shop=gift, shop=florist, shop=stationery]}
+      - {key: pet, name: Pet Supplies, match: [shop=pet, shop=pet_grooming]}
+      - {key: tobacco_vape_cannabis, name: Tobacco, Vape & Cannabis, match: [shop=tobacco, shop=e-cigarette, shop=cannabis]}
+  - key: automotive
+    name: Automotive
+    children:
+      - {key: fuel, name: Gas Station, match: [amenity=fuel]}
+      - {key: auto_sales_service, name: Auto Sales, Parts & Service, match: [shop=car, shop=car_repair, shop=car_parts, shop=tyres, shop=motorcycle, amenity=car_wash, amenity=car_rental]}
+  - key: financial_services
+    name: Financial Services
+    children:
+      - {key: bank, name: Bank & Credit Union, match: [amenity=bank]}
+      - {key: alt_financial, name: Check Cashing & Money Services, match: [amenity=bureau_de_change, shop=money_lender, amenity=money_transfer]}
+  - key: personal_services
+    name: Personal & Household Services
+    children:
+      - {key: laundry, name: Laundry & Dry Cleaning, match: [shop=laundry, shop=dry_cleaning]}
+      - {key: fitness, name: Fitness & Recreation, match: [leisure=fitness_centre, leisure=sports_centre, leisure=bowling_alley]}
+      - {key: childcare, name: Childcare, match: [amenity=childcare, amenity=kindergarten]}
+      - {key: other_services, name: Other Services, match: [shop=copyshop, shop=travel_agency, shop=funeral_directors, amenity=post_office, shop=storage_rental]}
+  - key: entertainment_lodging
+    name: Entertainment & Lodging
+    children:
+      - {key: entertainment, name: Entertainment Venue, match: [amenity=cinema, amenity=theatre, amenity=casino, tourism=museum, amenity=arts_centre]}
+      - {key: lodging, name: Hotel & Lodging, match: [tourism=hotel, tourism=motel, tourism=hostel, tourism=guest_house]}
+  - key: other_retail
+    name: Other Retail
+    children:
+      - {key: other_retail_unclassified, name: Other Retail (unclassified), match: ["shop=*"]}

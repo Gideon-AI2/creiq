@@ -1,0 +1,239 @@
+"""Trade-area analysis: resolve an area of interest and summarise what falls inside it.
+
+Counts published for block groups are apportioned to the area by the share of each block
+group's surface that lies inside it (areal weighting). See docs/06-methodology.md, TA-1..TA-6.
+"""
+
+import json
+import math
+
+import psycopg
+
+from creiq.analytics.estimates import (
+    INCOME_BIN_EDGES,
+    apportioned_moe,
+    confidence_level,
+    median_from_bins,
+    ratio,
+)
+from creiq.config import get_settings
+
+
+class AreaError(ValueError):
+    """The requested area is invalid or outside what the service will compute."""
+
+
+def radius_area(conn: psycopg.Connection, lon: float, lat: float, radius_m: float) -> str:
+    """GeoJSON polygon of a geodesic buffer around a point."""
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise AreaError("longitude/latitude out of range")
+    if not (0 < radius_m <= get_settings().max_trade_area_radius_m):
+        raise AreaError(f"radius must be between 0 and {get_settings().max_trade_area_radius_m:.0f} m")
+    return conn.execute(
+        "SELECT ST_AsGeoJSON(ST_Buffer(ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, %s, 32)::geometry) AS g",
+        (lon, lat, radius_m),
+    ).fetchone()["g"]
+
+
+def polygon_area(conn: psycopg.Connection, geometry: dict) -> str:
+    """Validate a user-drawn GeoJSON Polygon/MultiPolygon and return it normalised."""
+    if geometry.get("type") not in ("Polygon", "MultiPolygon"):
+        raise AreaError("geometry must be a GeoJSON Polygon or MultiPolygon")
+    try:
+        row = conn.execute(
+            """
+            WITH g AS (SELECT ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)) AS geom)
+            SELECT ST_AsGeoJSON(ST_CollectionExtract(geom, 3)) AS g, ST_Area(geom::geography) AS area_sqm
+            FROM g
+            """,
+            (json.dumps(geometry),),
+        ).fetchone()
+    except psycopg.errors.DataError as exc:
+        raise AreaError("geometry is not valid GeoJSON") from exc
+    max_area = math.pi * get_settings().max_trade_area_radius_m ** 2
+    if not row["area_sqm"] or row["area_sqm"] > max_area:
+        raise AreaError("polygon is empty or larger than the maximum trade area")
+    return row["g"]
+
+
+def geography_area(conn: psycopg.Connection, geography_id: int) -> tuple[str, dict]:
+    row = conn.execute(
+        "SELECT geography_id, geography_type, geoid, name, ST_AsGeoJSON(geom) AS g "
+        "FROM geo.geography WHERE geography_id = %s",
+        (geography_id,),
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"geography {geography_id} not found")
+    geojson = row.pop("g")
+    return geojson, row
+
+
+_WEIGHTS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT g.geography_id,
+       ST_Covers(ta.geom, g.geom) AS fully_inside,
+       ST_Area(ST_Intersection(g.geom, ta.geom)::geography) AS overlap_sqm,
+       ST_Area(g.geom::geography) AS area_sqm
+FROM geo.geography g, ta
+WHERE g.geography_type = 'block_group' AND ST_Intersects(g.geom, ta.geom)
+"""
+
+_OBSERVATIONS_SQL = """
+SELECT o.geography_id, v.variable_key, v.label, v.unit, o.estimate, o.moe
+FROM demo.observation o
+JOIN demo.variable v USING (variable_id)
+JOIN meta.ingestion_run r ON r.ingestion_run_id = o.ingestion_run_id AND r.is_current
+WHERE v.aggregation = 'sum' AND o.geography_id = ANY(%s)
+"""
+
+
+def block_group_weights(conn: psycopg.Connection, area_geojson: str) -> tuple[dict[int, float], float]:
+    """TA-1: weight of each block group = overlap area / block group area (1 when fully inside).
+
+    Also returns the trade-area surface (sq m) that the loaded block groups cover.
+    """
+    weights: dict[int, float] = {}
+    covered_sqm = 0.0
+    for row in conn.execute(_WEIGHTS_SQL, (area_geojson,)):
+        if not row["area_sqm"] or row["overlap_sqm"] <= 0:
+            continue
+        weights[row["geography_id"]] = 1.0 if row["fully_inside"] else min(row["overlap_sqm"] / row["area_sqm"], 1.0)
+        covered_sqm += row["overlap_sqm"]
+    return weights, covered_sqm
+
+
+def apportion(observations: list[dict], weights: dict[int, float]) -> dict[str, dict]:
+    """TA-2: weighted sum of block-group estimates per variable, with a root-sum-of-squares MOE."""
+    totals: dict[str, dict] = {}
+    for obs in observations:
+        if obs["estimate"] is None:
+            continue
+        weight = weights[obs["geography_id"]]
+        entry = totals.setdefault(
+            obs["variable_key"],
+            {"label": obs["label"], "unit": obs["unit"], "value": 0.0, "partial": 0.0, "moes": [],
+             "has_moe": True},
+        )
+        entry["value"] += obs["estimate"] * weight
+        if weight < 1.0:
+            entry["partial"] += obs["estimate"] * weight
+        if obs["moe"] is None:
+            entry["has_moe"] = False
+        else:
+            entry["moes"].append(obs["moe"] * weight)
+    for entry in totals.values():
+        entry["moe"] = apportioned_moe(entry.pop("moes")) if entry.pop("has_moe") else None
+    return totals
+
+
+def _value(totals: dict[str, dict], key: str) -> float | None:
+    return totals[key]["value"] if key in totals else None
+
+
+def derived_metrics(totals: dict[str, dict]) -> dict[str, float | None]:
+    """TA-3..TA-5: metrics recomputed from apportioned counts (published medians cannot be combined)."""
+    households = _value(totals, "households_total")
+    owner = _value(totals, "housing_occupied_owner")
+    renter = _value(totals, "housing_occupied_renter")
+    occupied = None if owner is None or renter is None else owner + renter
+    degrees = [_value(totals, k) for k in ("edu_bachelors", "edu_masters", "edu_professional", "edu_doctorate")]
+    bins = [_value(totals, key) for key, _lo, _hi in INCOME_BIN_EDGES]
+    median_income = None
+    if all(b is not None for b in bins):
+        median_income = median_from_bins(bins, [(lo, hi) for _key, lo, hi in INCOME_BIN_EDGES])
+    return {
+        "mean_household_income": ratio(_value(totals, "aggregate_household_income"), households),
+        "median_household_income_interpolated": median_income,
+        "owner_occupied_share": ratio(owner, occupied),
+        "bachelors_or_higher_share": (
+            ratio(sum(degrees), _value(totals, "edu_population_25_plus"))
+            if all(d is not None for d in degrees) else None
+        ),
+        "unemployment_rate": ratio(_value(totals, "labor_force_unemployed"), _value(totals, "labor_force_civilian")),
+        "jobs_per_resident": ratio(_value(totals, "jobs_total"), _value(totals, "population_total")),
+    }
+
+
+_ESTABLISHMENTS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT p.category_key AS group_key, p.name AS group_name, c.category_key, c.name AS category_name,
+       count(*) AS establishments
+FROM business.establishment e
+JOIN ta ON ST_Covers(ta.geom, e.geom)
+JOIN business.category c USING (category_key)
+JOIN business.category p ON p.category_key = c.parent_key
+GROUP BY p.category_key, p.name, p.sort_order, c.category_key, c.name, c.sort_order
+ORDER BY p.sort_order, c.sort_order
+"""
+
+_PARCELS_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT count(*) AS parcels,
+       count(*) FILTER (WHERE is_vacant_lot) AS vacant_lots,
+       count(*) FILTER (WHERE is_vacant_building) AS vacant_buildings,
+       sum(assessed_land_value + assessed_improvement_value) AS assessed_value_total,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY year_built) AS median_year_built
+FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
+"""
+
+_SOURCES_SQL = """
+SELECT dataset_key, dataset_name, source_name, publisher, access_class, license_name, license_verified,
+       quality_status, vintage, effective_date, ingested_at, geographic_coverage
+FROM meta.dataset_status
+WHERE ingestion_run_id IS NOT NULL AND dataset_key = ANY(%s)
+ORDER BY dataset_key, coverage_key
+"""
+
+SUMMARY_DATASETS = ["acs5_demographics", "lodes_wac", "osm_establishments", "baltimore_parcels"]
+
+
+def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
+    """Everything the Trade Area module reports for one area of interest."""
+    area_sqm = conn.execute(
+        "SELECT ST_Area(ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)::geography) AS a", (area_geojson,)
+    ).fetchone()["a"]
+    weights, covered_sqm = block_group_weights(conn, area_geojson)
+    observations = conn.execute(_OBSERVATIONS_SQL, (list(weights),)).fetchall() if weights else []
+    totals = apportion(observations, weights)
+
+    population = totals.get("population_total")
+    coverage = min(covered_sqm / area_sqm, 1.0) if area_sqm else 0.0
+    partial_share = ratio(population["partial"], population["value"]) if population else None
+    confidence = confidence_level(coverage, partial_share or 0.0, population["value"] if population else None)
+
+    groups: dict[str, dict] = {}
+    for row in conn.execute(_ESTABLISHMENTS_SQL, (area_geojson,)):
+        group = groups.setdefault(
+            row["group_key"],
+            {"group_key": row["group_key"], "name": row["group_name"], "establishments": 0, "categories": []},
+        )
+        group["establishments"] += row["establishments"]
+        group["categories"].append(
+            {"category_key": row["category_key"], "name": row["category_name"],
+             "establishments": row["establishments"]}
+        )
+
+    return {
+        "area": {"geometry": json.loads(area_geojson), "area_sqm": area_sqm},
+        "is_estimate": True,
+        "method": "areal_weighting_block_group",
+        "methodology_ref": "docs/06-methodology.md#trade-area",
+        "confidence": {
+            "level": confidence,
+            "block_groups": len(weights),
+            "block_groups_partial": sum(1 for w in weights.values() if w < 1.0),
+            "coverage_ratio": coverage,
+            "partial_weight_share": partial_share,
+        },
+        "estimates": [
+            {"variable_key": key, "label": e["label"], "unit": e["unit"], "value": e["value"], "moe": e["moe"]}
+            for key, e in totals.items()
+        ],
+        "derived": derived_metrics(totals),
+        "establishments": {
+            "total": sum(g["establishments"] for g in groups.values()),
+            "groups": list(groups.values()),
+        },
+        "parcels": conn.execute(_PARCELS_SQL, (area_geojson,)).fetchone(),
+        "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),
+    }

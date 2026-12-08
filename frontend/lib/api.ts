@@ -1,0 +1,164 @@
+import type { Feature, FeatureCollection, Geometry, MultiPolygon, Point, Polygon } from "geojson";
+
+// Empty means same origin: Next proxies /api to the backend (see next.config.mjs).
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+export const BASEMAP_STYLE_URL =
+  process.env.NEXT_PUBLIC_BASEMAP_STYLE_URL ?? "https://tiles.openfreemap.org/styles/positron";
+export const DEFAULT_COUNTY = process.env.NEXT_PUBLIC_DEFAULT_COUNTY ?? "24510";
+
+export type Collection<G extends Geometry, P> = FeatureCollection<G, P> & { truncated: boolean };
+
+export interface GeographyProps {
+  geography_type: string;
+  geoid: string;
+  name: string;
+  vintage: string;
+  value: number | null;
+  value_moe: number | null;
+}
+
+export interface EstablishmentProps {
+  name: string | null;
+  brand: string | null;
+  category_key: string;
+  category_name: string;
+  group_key: string;
+  source_key: string;
+  source_category: string;
+  address: string | null;
+}
+
+export interface ParcelProps {
+  source_parcel_id: string;
+  address: string | null;
+  use_group: string | null;
+  zoning_code: string | null;
+  year_built: number | null;
+  structure_area_sqft: number | null;
+  assessed_land_value: number | null;
+  assessed_improvement_value: number | null;
+  last_sale_date: string | null;
+  last_sale_price: number | null;
+  is_vacant_lot: boolean | null;
+  is_vacant_building: boolean | null;
+  lot_area_sqm: number;
+}
+
+export interface GeographyType {
+  geography_type: string;
+  name: string;
+  geographies: number;
+}
+
+export interface Category {
+  category_key: string;
+  name: string;
+  parent_key: string | null;
+  establishments: number;
+}
+
+export interface Estimate {
+  variable_key: string;
+  label: string;
+  unit: "count" | "usd" | "years";
+  value: number;
+  moe: number | null;
+}
+
+export interface SourceStatus {
+  dataset_key: string;
+  dataset_name: string;
+  description: string | null;
+  target_table: string | null;
+  update_frequency: string | null;
+  integration_status: "integrated" | "planned";
+  quality_status: string;
+  quality_notes: string | null;
+  source_name: string;
+  publisher: string;
+  homepage_url: string | null;
+  access_class: "public" | "licensed" | "proprietary";
+  license_name: string;
+  license_restrictions: string;
+  license_verified: boolean;
+  geographic_coverage: string | null;
+  vintage: string | null;
+  effective_date: string | null;
+  row_count: number | null;
+  ingested_at: string | null;
+}
+
+export interface TradeAreaSummary {
+  definition: { type: "radius" | "polygon" | "geography"; name?: string; radius_m?: number; geography_type?: string };
+  area: { geometry: Polygon | MultiPolygon; area_sqm: number };
+  is_estimate: true;
+  method: string;
+  methodology_ref: string;
+  confidence: {
+    level: "high" | "medium" | "low";
+    block_groups: number;
+    block_groups_partial: number;
+    coverage_ratio: number;
+    partial_weight_share: number | null;
+  };
+  estimates: Estimate[];
+  derived: Record<string, number | null>;
+  establishments: {
+    total: number;
+    groups: { group_key: string; name: string; establishments: number }[];
+  };
+  parcels: {
+    parcels: number;
+    vacant_lots: number;
+    vacant_buildings: number;
+    assessed_value_total: number | null;
+    median_year_built: number | null;
+  };
+  sources: SourceStatus[];
+}
+
+export interface SearchResults {
+  geographies: { geography_id: number; geography_type: string; name: string; lon: number; lat: number }[];
+  parcels: { parcel_id: number; address: string; lon: number; lat: number }[];
+  establishments: { establishment_id: number; name: string; address: string | null; lon: number; lat: number }[];
+}
+
+export type TradeAreaRequest =
+  | { type: "radius"; lon: number; lat: number; radius_m: number }
+  | { type: "geography"; geography_id: number };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, init);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${response.status})`);
+  }
+  return response.json();
+}
+
+const query = (params: Record<string, string | undefined>) =>
+  new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)).toString();
+
+export const api = {
+  geographyTypes: () => request<GeographyType[]>("/api/v1/geography-types"),
+  categories: () => request<Category[]>("/api/v1/business-categories"),
+  datasets: () => request<SourceStatus[]>("/api/v1/datasets"),
+  geographies: (type: string, variable?: string) =>
+    request<Collection<MultiPolygon, GeographyProps>>(
+      `/api/v1/geographies?${query({ type, county: DEFAULT_COUNTY, variable })}`,
+    ),
+  establishments: (bbox: number[]) =>
+    request<Collection<Point, EstablishmentProps>>(`/api/v1/establishments?bbox=${bbox.join(",")}`),
+  parcels: (bbox: number[], signal: AbortSignal) =>
+    request<Collection<MultiPolygon, ParcelProps>>(`/api/v1/parcels?bbox=${bbox.join(",")}`, { signal }),
+  search: (q: string, signal: AbortSignal) =>
+    request<SearchResults>(`/api/v1/search?${query({ q })}`, { signal }),
+  tradeArea: (body: TradeAreaRequest) =>
+    request<TradeAreaSummary>("/api/v1/trade-areas/summary", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+};
+
+export type GeographyFeature = Feature<MultiPolygon, GeographyProps>;
