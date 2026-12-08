@@ -327,7 +327,7 @@ def economy(conn: Conn, county_geoid: Annotated[str, PathParam(pattern=r"^\d{5}$
 
 
 _PARCEL_COLUMNS = """
-    parcel_id AS id, source_parcel_id, address, zip_code, neighborhood_name, use_group, zoning_code,
+    parcel_id AS id, source_parcel_id, owner_type, address, zip_code, neighborhood_name, use_group, zoning_code,
     year_built, structure_area_sqft, dwelling_units, assessed_land_value, assessed_improvement_value,
     last_sale_date, last_sale_price, is_vacant_lot, is_vacant_building, lot_area_sqm
 """
@@ -356,7 +356,9 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
     row = conn.execute(
         # _PARCEL_COLUMNS is a module constant, not user input.
         f"""
-        SELECT {_PARCEL_COLUMNS}, jurisdiction_geoid, ST_AsGeoJSON(geom, 6) AS geometry,
+        SELECT {_PARCEL_COLUMNS},
+               CASE WHEN owner_type NOT IN ('individual', 'unknown') THEN owner_name END AS owner_name,
+               jurisdiction_geoid, ST_AsGeoJSON(geom, 6) AS geometry,
                ST_X(centroid) AS lon, ST_Y(centroid) AS lat
         FROM property.parcel WHERE parcel_id = %s
         """,  # noqa: S608

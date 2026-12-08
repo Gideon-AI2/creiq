@@ -178,6 +178,16 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
+_PARCELS_BY_OWNER_TYPE_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
+SELECT COALESCE(p.owner_type, 'unknown') AS owner_type,
+       count(*) AS parcels,
+       sum(p.assessed_land_value + p.assessed_improvement_value) AS assessed_value
+FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
+GROUP BY COALESCE(p.owner_type, 'unknown')
+ORDER BY owner_type
+"""
+
 _DESIGNATIONS_SQL = """
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
 shares AS (
@@ -404,8 +414,10 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
 
     # No rows found where nothing is loaded means "unknown", not zero.
     parcels = None
+    parcels_by_owner_type = None
     if parcel_coverage != 0:
         parcels = conn.execute(_PARCELS_SQL, (area_geojson,)).fetchone()
+        parcels_by_owner_type = conn.execute(_PARCELS_BY_OWNER_TYPE_SQL, (area_geojson,)).fetchall()
 
     groups: dict[str, dict] = {}
     for row in conn.execute(_ESTABLISHMENTS_SQL, (area_geojson,)) if establishment_coverage != 0 else []:
@@ -447,7 +459,11 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
             "total": sum(g["establishments"] for g in groups.values()) if establishment_coverage != 0 else None,
             "groups": list(groups.values()),
         },
-        "parcels": {"coverage_ratio": parcel_coverage, "summary": parcels},
+        "parcels": {
+            "coverage_ratio": parcel_coverage,
+            "summary": parcels,
+            "by_owner_type": parcels_by_owner_type,
+        },
         "designations": designations,
         "market_activity": market_activity(conn, area_geojson, sales_coverage, permits_coverage),
         "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),

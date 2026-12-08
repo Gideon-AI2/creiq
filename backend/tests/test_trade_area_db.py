@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from creiq.analytics import trade_area
 from creiq.api.routes import economy as county_economy
 from creiq.api.routes import parcel as parcel_detail
+from creiq.api.routes import parcels as parcel_geojson
 from creiq.ingest.acs import VARIABLES, register_variables
 from creiq.ingest.geography import GeographyRow, upsert_geographies
 from creiq.ingest.provenance import ingestion_run
@@ -98,7 +99,7 @@ def test_area_covering_one_and_a_half_block_groups(conn):
     assert summary["establishments"]["coverage_ratio"] == pytest.approx(2 / 3, rel=1e-3)
     assert summary["establishments"]["total"] == 0
     # Parcels are not loaded anywhere: unknown, not zero.
-    assert summary["parcels"] == {"coverage_ratio": 0.0, "summary": None}
+    assert summary["parcels"] == {"coverage_ratio": 0.0, "summary": None, "by_owner_type": None}
 
 
 def test_area_outside_loaded_data_has_low_confidence_and_no_estimates(conn):
@@ -488,3 +489,81 @@ def test_economy_api_hides_suppressed_qcew_values(conn):
     assert result["qcew"]["avg_wkly_wage"] is None
     assert result["qcew"]["oty_month3_emplvl_pct_chg"] is None
     assert [industry["industry_code"] for industry in result["top_industries"]] == ["54"]
+
+
+def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
+    owners = [
+        ("owner-llc-pin", "Harbor East Holdings LLC", "llc", 100, 50, -76.616),
+        ("owner-individual-pin", "Smith John", "individual", 200, 100, -76.6155),
+        ("owner-unknown-pin", "Unclassified Owner", "unknown", 300, 100, -76.615),
+        ("owner-government-pin", "City of Baltimore", "government", 400, 100, -76.6145),
+    ]
+    parcel_ids = {}
+    with ingestion_run(
+        conn, dataset_key="baltimore_parcels", coverage_key="county:24510",
+        geographic_coverage="test", vintage="2026", source_url="test://",
+    ) as run:
+        for source_parcel_id, owner_name, owner_type, land_value, improvement_value, west in owners:
+            parcel_ids[source_parcel_id] = conn.execute(
+                """
+                INSERT INTO property.parcel (
+                    jurisdiction_geoid, source_parcel_id, address, lot_area_sqm,
+                    assessed_land_value, assessed_improvement_value, geom, centroid,
+                    owner_name, owner_type, owner_mailing_address, ingestion_run_id
+                )
+                VALUES (
+                    '24510', %s, '1 Owner Test Street', 100, %s, %s,
+                    ST_Multi(ST_MakeEnvelope(%s, 39.294, %s, 39.295, 4326)),
+                    ST_SetSRID(ST_MakePoint(%s, 39.2945), 4326),
+                    %s, %s, 'Private mailing address', %s
+                )
+                RETURNING parcel_id
+                """,
+                (
+                    source_parcel_id, land_value, improvement_value, west, west + 0.0002,
+                    west + 0.0001, owner_name, owner_type, run.ingestion_run_id,
+                ),
+            ).fetchone()["parcel_id"]
+    conn.commit()
+
+    entity_detail = parcel_detail(conn, parcel_ids["owner-llc-pin"])
+    assert entity_detail["owner_type"] == "llc"
+    assert entity_detail["owner_name"] == "Harbor East Holdings LLC"
+    assert "owner_mailing_address" not in entity_detail
+
+    individual_detail = parcel_detail(conn, parcel_ids["owner-individual-pin"])
+    assert individual_detail["owner_type"] == "individual"
+    assert individual_detail["owner_name"] is None
+    assert "owner_mailing_address" not in individual_detail
+    unknown_detail = parcel_detail(conn, parcel_ids["owner-unknown-pin"])
+    assert unknown_detail["owner_type"] == "unknown"
+    assert unknown_detail["owner_name"] is None
+    assert "owner_mailing_address" not in unknown_detail
+
+    feature_collection = parcel_geojson(conn, "-76.62,39.29,-76.61,39.30")
+    owner_features = {
+        feature["properties"]["source_parcel_id"]: feature["properties"]
+        for feature in feature_collection["features"]
+        if feature["properties"]["source_parcel_id"] in parcel_ids
+    }
+    assert owner_features["owner-llc-pin"]["owner_type"] == "llc"
+    for properties in owner_features.values():
+        assert "owner_name" not in properties
+        assert "owner_mailing_address" not in properties
+
+    area = trade_area.polygon_area(conn, {
+        "type": "Polygon",
+        "coordinates": [[
+            [-76.62, 39.29], [-76.61, 39.29], [-76.61, 39.30], [-76.62, 39.30], [-76.62, 39.29],
+        ]],
+    })
+    owner_summary = trade_area.summarize(conn, area)["parcels"]["by_owner_type"]
+    owner_counts = {row["owner_type"]: row for row in owner_summary}
+    for owner_type, expected_value in (
+        ("llc", 150), ("individual", 300), ("government", 500),
+    ):
+        assert owner_counts[owner_type]["parcels"] == 1
+        assert owner_counts[owner_type]["assessed_value"] == pytest.approx(expected_value)
+    assert owner_counts["unknown"]["parcels"] >= 1
+    assert owner_counts["unknown"]["assessed_value"] == pytest.approx(400)
+    assert all("owner_name" not in row and "owner_mailing_address" not in row for row in owner_summary)
