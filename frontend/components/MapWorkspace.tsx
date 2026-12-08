@@ -260,6 +260,7 @@ export function MapWorkspace() {
             const source = document.createElement("small");
             source.textContent = "Sales and permits: Baltimore City DHCD CoDeMap (license unverified)";
             content.append(source);
+            popup.setLngLat(popup.getLngLat());
           }).catch(() => {});
         }
         return;
