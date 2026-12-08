@@ -11,6 +11,7 @@ RUN mkdir creiq && touch creiq/__init__.py && pip install -e ".[dev]"
 
 COPY backend/ ./
 COPY data/registry /app/data/registry
+COPY data/underwriting /app/data/underwriting
 
 RUN useradd --create-home creiq && mkdir -p /app/data/cache && chown -R creiq /app
 USER creiq
