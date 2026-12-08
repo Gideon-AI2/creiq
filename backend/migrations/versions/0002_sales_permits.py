@@ -34,6 +34,7 @@ CREATE TABLE property.parcel_sale (
 );
 CREATE INDEX parcel_sale_parcel_ix ON property.parcel_sale (jurisdiction_geoid, source_parcel_id, deed_date);
 CREATE INDEX parcel_sale_date_ix ON property.parcel_sale (deed_date);
+CREATE INDEX parcel_sale_deed_ix ON property.parcel_sale (deed_liber, deed_folio, deed_date);
 
 CREATE TABLE property.permit (
     permit_id           bigserial PRIMARY KEY,

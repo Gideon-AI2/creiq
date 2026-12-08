@@ -53,6 +53,8 @@ export interface ParcelDetail extends ParcelProps {
     conveyance_type: string | null;
     is_arms_length: boolean | null;
     sale_number: number | null;
+    deed_parcel_count: number;
+    deed_total_price: number | null;
   }[];
   permits_count: number;
   permits: {
@@ -66,6 +68,7 @@ export interface ParcelDetail extends ParcelProps {
     existing_use: string | null;
     proposed_use: string | null;
     reference_url: string | null;
+    cost_implausible: boolean;
   }[];
 }
 
@@ -154,6 +157,7 @@ export interface TradeAreaSummary {
         median_price: number | null;
         total_volume: number | null;
         all_transfers: number;
+        parcel_transfers: number;
       } | null;
     };
     permits: {
@@ -161,6 +165,7 @@ export interface TradeAreaSummary {
       summary: {
         permits: number;
         declared_cost_total: number | null;
+        implausible_cost_excluded: number;
         by_case_type: { case_type: string | null; permits: number; declared_cost: number | null }[];
       } | null;
     };

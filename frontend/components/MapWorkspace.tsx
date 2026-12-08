@@ -46,34 +46,95 @@ function popupContent(heading: string, rows: (HTMLTableRowElement | null)[], foo
   return root;
 }
 
-function appendHistorySection(root: HTMLElement, heading: string, rows: (HTMLTableRowElement | null)[]) {
+function appendSalesHistory(
+  root: HTMLElement,
+  sales: NonNullable<Awaited<ReturnType<typeof api.parcel>>["sales"]>,
+  totalCount: number,
+) {
   const title = document.createElement("h4");
-  title.textContent = heading;
-  const table = document.createElement("table");
-  table.append(...rows.filter((r): r is HTMLTableRowElement => r !== null));
-  if (table.rows.length === 0) {
+  title.textContent = `Recent sales (${totalCount})`;
+  if (sales.length === 0) {
     const empty = document.createElement("p");
     empty.textContent = "No records found.";
     root.append(title, empty);
-  } else {
-    root.append(title, table);
+    return;
   }
+  const table = document.createElement("table");
+  table.className = "popup-sales";
+  const header = table.createTHead().insertRow();
+  for (const label of ["Date", "Price", "Type"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const sale of sales) {
+    const tr = body.insertRow();
+    const date = tr.insertCell();
+    date.textContent = sale.deed_date ?? "n/a";
+    const price = tr.insertCell();
+    const salePrice = sale.price === null ? "n/a" : formatValue(sale.price, "usd");
+    price.textContent = sale.deed_parcel_count > 1
+      ? `${salePrice} (share of ${formatValue(sale.deed_total_price, "usd")}, ${sale.deed_parcel_count} parcels)`
+      : salePrice;
+    const type = tr.insertCell();
+    type.textContent = sale.conveyance_type?.replace(/^ARMS LENGTH\s+/i, "Arm's length – ") ?? "n/a";
+  }
+  root.append(title, table);
 }
 
-function linkRow(url: string | null) {
+function permitLink(url: string | null) {
   if (!url || !/^https?:\/\//i.test(url)) return null;
-  const tr = document.createElement("tr");
-  const th = document.createElement("th");
-  th.textContent = "Accela";
-  const td = document.createElement("td");
   const link = document.createElement("a");
   link.href = url;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.textContent = "Open permit record";
-  td.append(link);
-  tr.append(th, td);
-  return tr;
+  link.textContent = "Accela";
+  return link;
+}
+
+function appendPermitHistory(
+  root: HTMLElement,
+  permits: NonNullable<Awaited<ReturnType<typeof api.parcel>>["permits"]>,
+  totalCount: number,
+) {
+  const title = document.createElement("h4");
+  title.textContent = `Recent permits (${totalCount})`;
+  if (permits.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "No records found.";
+    root.append(title, empty);
+    return;
+  }
+  root.append(title);
+  for (const permit of permits) {
+    const block = document.createElement("div");
+    block.className = "popup-permit";
+    const meta = document.createElement("p");
+    meta.className = "popup-permit-meta";
+    const cost = permit.cost_implausible
+      ? "flagged"
+      : permit.declared_cost === null
+        ? "n/a"
+        : formatValue(permit.declared_cost, "usd");
+    meta.textContent = [
+      permit.issued_date ?? "n/a",
+      permit.permit_type || permit.case_type || "Permit",
+      cost,
+    ].join(" · ");
+    const details = document.createElement("p");
+    details.className = "popup-permit-description";
+    const description = permit.description ?? "";
+    details.textContent = `${description.slice(0, 90)}${description.length > 90 ? "..." : ""}`;
+    const link = permitLink(permit.reference_url);
+    if (link) {
+      if (details.textContent) details.append(document.createTextNode(" · "));
+      details.append(link);
+    }
+    block.append(meta, details);
+    root.append(block);
+  }
 }
 
 export function MapWorkspace() {
@@ -188,18 +249,8 @@ export function MapWorkspace() {
         if (Number.isSafeInteger(parcelId)) {
           api.parcel(parcelId).then((detail) => {
             if (!popup.isOpen()) return;
-            appendHistorySection(content, `Recent sales (${detail.sales_count})`, detail.sales.slice(0, 5).flatMap((sale) => [
-              row("Sale date", sale.deed_date),
-              row("Price", sale.price === null ? null : formatValue(sale.price, "usd")),
-              row("Conveyance", sale.conveyance_type),
-            ]));
-            appendHistorySection(content, `Recent permits (${detail.permits_count})`, detail.permits.slice(0, 5).flatMap((permit) => [
-              row("Issued", permit.issued_date),
-              row("Case / permit type", [permit.case_type, permit.permit_type].filter(Boolean).join(" / ")),
-              row("Declared cost", permit.declared_cost === null ? null : formatValue(permit.declared_cost, "usd")),
-              row("Description", permit.description ? `${permit.description.slice(0, 120)}${permit.description.length > 120 ? "..." : ""}` : null),
-              linkRow(permit.reference_url),
-            ]));
+            appendSalesHistory(content, detail.sales.slice(0, 5), detail.sales_count);
+            appendPermitHistory(content, detail.permits.slice(0, 5), detail.permits_count);
             const source = document.createElement("small");
             source.textContent = "Sales and permits: Baltimore City DHCD CoDeMap (license unverified)";
             content.append(source);

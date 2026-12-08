@@ -136,6 +136,10 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
               <th scope="row">Sales volume</th>
               <td>{formatValue(marketActivity.sales.summary.total_volume, "usd")}</td>
             </tr>
+            <tr>
+              <th scope="row">Parcels transferred</th>
+              <td>{formatValue(marketActivity.sales.summary.parcel_transfers, "count")}</td>
+            </tr>
           </tbody>
         </table>
       )}
@@ -155,6 +159,12 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
               </tr>
             </tbody>
           </table>
+          {marketActivity.permits.summary.implausible_cost_excluded > 0 && (
+            <p className="note">
+              {formatValue(marketActivity.permits.summary.implausible_cost_excluded, "count")} permits with declared cost ≥ $1B
+              (likely entry errors) are excluded from cost totals
+            </p>
+          )}
           <table>
             <thead>
               <tr><th scope="col">Case type</th><th scope="col">Permits</th><th scope="col">Declared cost</th></tr>

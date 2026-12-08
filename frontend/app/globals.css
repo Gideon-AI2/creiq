@@ -80,9 +80,16 @@ th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--line
 .sources { padding-left: 18px; margin: 4px 0; font-size: 12px; }
 
 .popup strong { display: block; margin-bottom: 4px; }
+.popup { max-height: 360px; overflow-y: auto; }
 .popup h4 { margin: 10px 0 2px; }
 .popup th { color: var(--muted); padding-right: 10px; }
 .popup small { display: block; margin-top: 6px; color: var(--muted); }
+.popup .popup-sales { width: 100%; font-size: 12px; }
+.popup .popup-sales th, .popup .popup-sales td { padding: 3px 4px; }
+.popup-permit { border-bottom: 1px solid var(--line); padding: 3px 0; }
+.popup-permit-meta, .popup-permit-description { margin: 0; }
+.popup-permit-meta { font-weight: 600; }
+.popup-permit-description { margin-top: 2px; }
 
 .page { max-width: 1200px; margin: 0 auto; padding: 24px; height: 100%; overflow-y: auto; }
 .registry { background: var(--surface); margin-top: 16px; }

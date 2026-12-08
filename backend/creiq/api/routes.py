@@ -256,10 +256,26 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
     ).fetchone()["count"]
     row["sales"] = conn.execute(
         """
-        SELECT deed_date, price, conveyance_type, is_arms_length, sale_number
-        FROM property.parcel_sale
-        WHERE jurisdiction_geoid = %s AND source_parcel_id = %s
-        ORDER BY deed_date DESC NULLS LAST, sale_number DESC NULLS LAST, parcel_sale_id DESC
+        SELECT s.deed_date, s.price, s.conveyance_type, s.is_arms_length, s.sale_number,
+               CASE
+                   WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+                   THEN deed.deed_parcel_count ELSE 1
+               END AS deed_parcel_count,
+               CASE
+                   WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+                   THEN deed.deed_total_price ELSE s.price
+               END AS deed_total_price
+        FROM property.parcel_sale s
+        LEFT JOIN LATERAL (
+            SELECT count(*) AS deed_parcel_count, sum(d.price) AS deed_total_price
+            FROM property.parcel_sale d
+            WHERE d.jurisdiction_geoid = s.jurisdiction_geoid
+              AND d.deed_liber = s.deed_liber
+              AND d.deed_folio = s.deed_folio
+              AND d.deed_date IS NOT DISTINCT FROM s.deed_date
+        ) deed ON s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+        WHERE s.jurisdiction_geoid = %s AND s.source_parcel_id = %s
+        ORDER BY s.deed_date DESC NULLS LAST, s.sale_number DESC NULLS LAST, s.parcel_sale_id DESC
         LIMIT 10
         """,
         key,
@@ -282,6 +298,11 @@ def parcel(conn: Conn, parcel_id: int) -> dict:
         """,
         key,
     ).fetchall()
+    for permit in row["permits"]:
+        permit["cost_implausible"] = (
+            permit["declared_cost"] is not None
+            and permit["declared_cost"] >= trade_area.IMPLAUSIBLE_PERMIT_COST
+        )
     return row
 
 

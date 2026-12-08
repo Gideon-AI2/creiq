@@ -177,21 +177,36 @@ FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
 _MARKET_SALES_SQL = """
-WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
-SELECT count(*) FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS arms_length_sales,
-       percentile_cont(0.5) WITHIN GROUP (ORDER BY s.price)
-           FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS median_price,
-       sum(s.price) FILTER (WHERE s.is_arms_length AND s.price IS NOT NULL) AS total_volume,
-       count(*) AS all_transfers
-FROM property.parcel_sale s
-JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
-JOIN ta ON ST_Covers(ta.geom, p.centroid)
-WHERE s.deed_date >= (current_date - interval '36 months')::date
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
+s AS (
+  SELECT s.parcel_sale_id, s.price, s.is_arms_length,
+         CASE WHEN s.deed_liber IS NOT NULL AND s.deed_folio IS NOT NULL
+              THEN s.deed_liber || '|' || s.deed_folio || '|' || s.deed_date::text
+              ELSE 'row:' || s.parcel_sale_id::text END AS deed_key
+  FROM property.parcel_sale s
+  JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
+  JOIN ta ON ST_Covers(ta.geom, p.centroid)
+  WHERE s.deed_date >= (current_date - interval '36 months')::date
+),
+deeds AS (
+  SELECT deed_key, bool_or(is_arms_length) AS arms_length, sum(price) AS price, count(price) AS priced
+  FROM s GROUP BY deed_key
+)
+SELECT count(*) FILTER (WHERE arms_length AND priced > 0) AS arms_length_sales,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY price) FILTER (WHERE arms_length AND priced > 0) AS median_price,
+       sum(price) FILTER (WHERE arms_length AND priced > 0) AS total_volume,
+       count(*) AS all_transfers,
+       (SELECT count(*) FROM s) AS parcel_transfers
+FROM deeds
 """
+
+IMPLAUSIBLE_PERMIT_COST = 1_000_000_000
 
 _MARKET_PERMITS_SQL = """
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
-SELECT count(*) AS permits, sum(m.declared_cost) AS declared_cost_total
+SELECT count(*) AS permits,
+       sum(m.declared_cost) FILTER (WHERE m.declared_cost < %s) AS declared_cost_total,
+       count(*) FILTER (WHERE m.declared_cost >= %s) AS implausible_cost_excluded
 FROM property.permit m
 JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
 JOIN ta ON ST_Covers(ta.geom, p.centroid)
@@ -200,7 +215,8 @@ WHERE m.issued_date >= (current_date - interval '36 months')::date
 
 _MARKET_PERMIT_TYPES_SQL = """
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
-SELECT m.case_type, count(*) AS permits, sum(m.declared_cost) AS declared_cost
+SELECT m.case_type, count(*) AS permits,
+       sum(m.declared_cost) FILTER (WHERE m.declared_cost < %s) AS declared_cost
 FROM property.permit m
 JOIN property.parcel p USING (jurisdiction_geoid, source_parcel_id)
 JOIN ta ON ST_Covers(ta.geom, p.centroid)
@@ -274,9 +290,12 @@ def market_activity(
 
     permits = None
     if permits_coverage != 0:
-        permit_summary = conn.execute(_MARKET_PERMITS_SQL, (area_geojson,)).fetchone()
+        permit_summary = conn.execute(
+            _MARKET_PERMITS_SQL,
+            (area_geojson, IMPLAUSIBLE_PERMIT_COST, IMPLAUSIBLE_PERMIT_COST),
+        ).fetchone()
         permit_summary["by_case_type"] = conn.execute(
-            _MARKET_PERMIT_TYPES_SQL, (area_geojson,)
+            _MARKET_PERMIT_TYPES_SQL, (area_geojson, IMPLAUSIBLE_PERMIT_COST)
         ).fetchall()
         permits = permit_summary
 

@@ -112,11 +112,22 @@ use `(blocklot, salenum)` as their source record key; permits use the unique, no
 History is retained even when its parcel is no longer mapped, but parcel detail and market activity
 only include records that match a currently loaded parcel.
 
+CoDeMap apportions multi-parcel deed prices across their parcel rows. In an audit of 549 recent
+multi-parcel deeds, 446 had a parcel-layer `last_sale_price` equal to the CoDeMap deed price times
+the parcel count. Trade-area activity therefore groups in-area parcel rows by deed liber, folio and
+date before calculating arms-length deed count, median deed price and volume. `parcel_transfers`
+remains the count of parcel rows. The spatial filter is applied before deed grouping, so a deed that
+straddles the trade-area boundary contributes only the shares belonging to its in-area parcels.
+
 Parcel detail shows up to ten most recent sales and permits. Trade-area market activity uses records
 from the trailing 36 months, with parcel centroids covered by the trade area. The displayed window
 start is the current date minus 36 months. Arms-length status is true when `HOW_CONVEYED` starts
-with `ARMS LENGTH`; arms-length counts, median price and dollar volume exclude missing prices. A
-source price of zero means no consideration and is treated as missing.
+with `ARMS LENGTH`; arms-length counts, median price and dollar volume exclude deeds with no priced
+parcel rows. A source price of zero means no consideration and is treated as missing.
+
+Permit counts include every matching permit, but declared-cost totals exclude costs greater than or
+equal to $1,000,000,000 as likely entry errors. Raw values remain unchanged and parcel detail marks
+those records with `cost_implausible`.
 
 The database stores deed grantee and grantor names, but the API never serves them. CoDeMap publishes
 no license or terms of use; license status is unverified and raw records must not be redistributed.
