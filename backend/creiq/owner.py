@@ -12,8 +12,11 @@ _OWNER_CLASSES = (
         re.IGNORECASE,
     )),
     ("corporation", re.compile(
-        r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
-        r"L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)",
+        r"\b(?:FEDERAL NATIONAL MORTGAGE ASSOCIATION|NATIONAL ASSOCIATION|"
+        r"INCORPORATED|CORPORATION|COMPANY|LIMITED PARTNERSHIP|"
+        r"L\.?\s?L\.?\s?L\.?\s?P\.?|L\.?\s?L\.?\s?P\.?|L\.?\s?P\.?|"
+        r"INC\.?|CORP\.?|CO\.?|LTD\.?)(?=\W|$)|"
+        r"\bBANK(?:,?\s+(?:NATIONAL ASSOCIATION|N\.?\s?A\.?))?\s*$",
         re.IGNORECASE,
     )),
     ("institution", re.compile(

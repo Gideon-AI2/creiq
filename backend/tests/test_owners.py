@@ -139,3 +139,17 @@ def test_parcel_row_does_not_treat_trustee_as_entity_name():
 
     assert row["owner_type"] == "trust"
     assert row["owner_entity_name"] is None
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("AMERIS BANK", "corporation"),
+        ("WELLS FARGO BANK, N.A.", "corporation"),
+        ("HARBOR LLLP", "corporation"),
+        ("BANK, DANIEL", "individual"),
+        ("BANKARD, REBECCA A", "individual"),
+    ],
+)
+def test_classify_lllp_and_bank_entities(name, expected):
+    assert classify_owner(name) == expected
