@@ -176,6 +176,32 @@ SELECT count(*) AS parcels,
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
 
+# County-scoped loads are the unit of coverage: a dataset covers the counties it has a current run for.
+_COVERAGE_SQL = """
+WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom),
+loaded AS (
+    SELECT d.target_table, ST_Union(g.geom) AS geom
+    FROM meta.ingestion_run r
+    JOIN meta.dataset d USING (dataset_id)
+    JOIN geo.geography g ON g.geography_type = 'county' AND r.coverage_key = 'county:' || g.geoid
+    WHERE r.is_current AND d.target_table = ANY(%s)
+    GROUP BY d.target_table
+)
+SELECT loaded.target_table,
+       ST_Area(ST_Intersection(loaded.geom, ta.geom)::geography) / NULLIF(ST_Area(ta.geom::geography), 0) AS ratio
+FROM loaded, ta
+"""
+
+
+def dataset_coverage(conn: psycopg.Connection, area_geojson: str) -> dict[str, float]:
+    """Share of the area lying in counties where each point/parcel table has been loaded."""
+    tables = ["business.establishment", "property.parcel"]
+    ratios = dict.fromkeys(tables, 0.0)
+    for row in conn.execute(_COVERAGE_SQL, (area_geojson, tables)):
+        ratios[row["target_table"]] = min(row["ratio"] or 0.0, 1.0)
+    return ratios
+
+
 _SOURCES_SQL = """
 SELECT dataset_key, dataset_name, source_name, publisher, access_class, license_name, license_verified,
        quality_status, vintage, effective_date, ingested_at, geographic_coverage
@@ -201,8 +227,17 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
     partial_share = ratio(population["partial"], population["value"]) if population else None
     confidence = confidence_level(coverage, partial_share or 0.0, population["value"] if population else None)
 
+    data_coverage = dataset_coverage(conn, area_geojson)
+    establishment_coverage = data_coverage["business.establishment"]
+    parcel_coverage = data_coverage["property.parcel"]
+
+    # No rows found where nothing is loaded means "unknown", not zero.
+    parcels = None
+    if parcel_coverage > 0:
+        parcels = conn.execute(_PARCELS_SQL, (area_geojson,)).fetchone()
+
     groups: dict[str, dict] = {}
-    for row in conn.execute(_ESTABLISHMENTS_SQL, (area_geojson,)):
+    for row in conn.execute(_ESTABLISHMENTS_SQL, (area_geojson,)) if establishment_coverage > 0 else []:
         group = groups.setdefault(
             row["group_key"],
             {"group_key": row["group_key"], "name": row["group_name"], "establishments": 0, "categories": []},
@@ -231,9 +266,10 @@ def summarize(conn: psycopg.Connection, area_geojson: str) -> dict:
         ],
         "derived": derived_metrics(totals),
         "establishments": {
-            "total": sum(g["establishments"] for g in groups.values()),
+            "coverage_ratio": establishment_coverage,
+            "total": sum(g["establishments"] for g in groups.values()) if establishment_coverage > 0 else None,
             "groups": list(groups.values()),
         },
-        "parcels": conn.execute(_PARCELS_SQL, (area_geojson,)).fetchone(),
+        "parcels": {"coverage_ratio": parcel_coverage, "summary": parcels},
         "sources": conn.execute(_SOURCES_SQL, (SUMMARY_DATASETS,)).fetchall(),
     }

@@ -104,15 +104,20 @@ export interface TradeAreaSummary {
   estimates: Estimate[];
   derived: Record<string, number | null>;
   establishments: {
-    total: number;
+    /** Share of the area where establishment data is loaded; total is null when it is 0. */
+    coverage_ratio: number;
+    total: number | null;
     groups: { group_key: string; name: string; establishments: number }[];
   };
   parcels: {
-    parcels: number;
-    vacant_lots: number;
-    vacant_buildings: number;
-    assessed_value_total: number | null;
-    median_year_built: number | null;
+    coverage_ratio: number;
+    summary: {
+      parcels: number;
+      vacant_lots: number;
+      vacant_buildings: number;
+      assessed_value_total: number | null;
+      median_year_built: number | null;
+    } | null;
   };
   sources: SourceStatus[];
 }

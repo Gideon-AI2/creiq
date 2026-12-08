@@ -83,6 +83,23 @@ export function MapWorkspace() {
       .finally(() => setBusy(false));
   }, []);
 
+  // The results panel narrows the map, which can push the analysed area out of view.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !summary) return;
+    map.resize();
+    const bounds = new maplibregl.LngLatBounds();
+    const visit = (c: unknown): void => {
+      if (Array.isArray(c) && typeof c[0] === "number") bounds.extend(c as [number, number]);
+      else if (Array.isArray(c)) c.forEach(visit);
+    };
+    visit((summary.area.geometry as { coordinates: unknown }).coordinates);
+    const view = map.getBounds();
+    if (!bounds.isEmpty() && !(view.contains(bounds.getSouthWest()) && view.contains(bounds.getNorthEast()))) {
+      map.fitBounds(bounds, { padding: 40, maxZoom: map.getZoom() });
+    }
+  }, [summary]);
+
   useEffect(() => {
     Promise.all([api.geographyTypes(), api.categories()])
       .then(([t, c]) => {
