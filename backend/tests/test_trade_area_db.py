@@ -584,3 +584,45 @@ def test_parcel_owner_privacy_and_trade_area_breakdown(conn):
     assert owner_counts["unknown"]["parcels"] >= 1
     assert owner_counts["unknown"]["assessed_value"] == pytest.approx(400)
     assert all("owner_name" not in row and "owner_mailing_address" not in row for row in owner_summary)
+
+
+def test_trade_area_assessment_totals_are_null_when_all_values_are_missing(conn):
+    with ingestion_run(
+        conn, dataset_key="baltimore_parcels", coverage_key="county:24510",
+        geographic_coverage="test", vintage="2026", source_url="test://",
+    ) as run:
+        conn.execute(
+            """
+            INSERT INTO property.parcel (
+                jurisdiction_geoid, source_parcel_id, address, lot_area_sqm,
+                assessed_land_value, assessed_improvement_value, geom, centroid,
+                owner_type, ingestion_run_id
+            )
+            VALUES (
+                '24510', 'missing-assessments-pin', '1 Missing Assessments Street', 100,
+                NULL, NULL,
+                ST_Multi(ST_MakeEnvelope(-76.6199, 39.2994, -76.6197, 39.2996, 4326)),
+                ST_SetSRID(ST_MakePoint(-76.6198, 39.2995), 4326),
+                'unknown', %s
+            )
+            """,
+            (run.ingestion_run_id,),
+        )
+    conn.commit()
+
+    area = trade_area.polygon_area(conn, {
+        "type": "Polygon",
+        "coordinates": [[
+            [-76.62, 39.299], [-76.619, 39.299], [-76.619, 39.3],
+            [-76.62, 39.3], [-76.62, 39.299],
+        ]],
+    })
+    parcels = trade_area.summarize(conn, area)["parcels"]
+
+    assert parcels["summary"]["parcels"] == 1
+    assert parcels["summary"]["assessed_value_total"] is None
+    assert parcels["by_owner_type"] == [{
+        "owner_type": "unknown",
+        "parcels": 1,
+        "assessed_value": None,
+    }]

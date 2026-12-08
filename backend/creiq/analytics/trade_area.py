@@ -173,7 +173,10 @@ WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
 SELECT count(*) AS parcels,
        count(*) FILTER (WHERE is_vacant_lot) AS vacant_lots,
        count(*) FILTER (WHERE is_vacant_building) AS vacant_buildings,
-       sum(COALESCE(assessed_land_value, 0) + COALESCE(assessed_improvement_value, 0)) AS assessed_value_total,
+       CASE
+           WHEN count(assessed_land_value) + count(assessed_improvement_value) = 0 THEN NULL
+           ELSE sum(COALESCE(assessed_land_value, 0) + COALESCE(assessed_improvement_value, 0))
+       END AS assessed_value_total,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY year_built) AS median_year_built
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 """
@@ -182,7 +185,10 @@ _PARCELS_BY_OWNER_TYPE_SQL = """
 WITH ta AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326) AS geom)
 SELECT COALESCE(p.owner_type, 'unknown') AS owner_type,
        count(*) AS parcels,
-       sum(COALESCE(p.assessed_land_value, 0) + COALESCE(p.assessed_improvement_value, 0)) AS assessed_value
+       CASE
+           WHEN count(p.assessed_land_value) + count(p.assessed_improvement_value) = 0 THEN NULL
+           ELSE sum(COALESCE(p.assessed_land_value, 0) + COALESCE(p.assessed_improvement_value, 0))
+       END AS assessed_value
 FROM property.parcel p JOIN ta ON ST_Covers(ta.geom, p.centroid)
 GROUP BY COALESCE(p.owner_type, 'unknown')
 ORDER BY owner_type
