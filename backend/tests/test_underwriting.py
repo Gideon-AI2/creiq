@@ -242,6 +242,19 @@ def test_loan_based_budget_validation_returns_422_with_wbs():
     assert "1.1" in response.text
 
 
+def test_duplicate_budget_wbs_returns_422_with_wbs():
+    from fastapi.testclient import TestClient
+
+    from creiq.api.main import app
+
+    input_data = _inputs().model_dump(mode="json")
+    input_data["budget"][1]["wbs"] = input_data["budget"][0]["wbs"]
+    response = TestClient(app).post("/api/v1/underwriting/run", json=input_data)
+
+    assert response.status_code == 422
+    assert "1.1" in response.text
+
+
 def test_negative_permanent_loan_cashflow_is_floored_at_zero():
     debt = _debt(_inputs(), -100000, 50000000, 30000000)
 

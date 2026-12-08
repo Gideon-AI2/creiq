@@ -226,3 +226,12 @@ class DealInputs(InputModel):
             if line.basis == "construction_interest" and line.timing != "I":
                 raise ValueError(f"budget line {line.wbs}: construction_interest requires timing I")
         return self
+
+    @model_validator(mode="after")
+    def validate_unique_budget_wbs(self):
+        seen_wbs = set()
+        for line in self.budget:
+            if line.wbs in seen_wbs:
+                raise ValueError(f"duplicate budget WBS: {line.wbs}")
+            seen_wbs.add(line.wbs)
+        return self
