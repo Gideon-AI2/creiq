@@ -61,6 +61,20 @@ def conn():
                 """,
                 (run.ingestion_run_id,),
             )
+        # The county covers only the western block group, and only establishments are loaded for it.
+        with ingestion_run(
+            connection, dataset_key="tiger_county", coverage_key="test", geographic_coverage="test",
+            vintage="2024", source_url="test://",
+        ) as run:
+            upsert_geographies(
+                connection, run, [GeographyRow("county", "24510", "Test county", "24", "24510", _square(-76.62))],
+                vintage="2024", geom_format="geojson_4326",
+            )
+        with ingestion_run(
+            connection, dataset_key="osm_establishments", coverage_key="county:24510",
+            geographic_coverage="test", vintage="2024", source_url="test://",
+        ):
+            pass
         connection.commit()
         yield connection
 
@@ -78,6 +92,11 @@ def test_area_covering_one_and_a_half_block_groups(conn):
     assert summary["confidence"]["block_groups_partial"] == 1
     assert summary["confidence"]["coverage_ratio"] == pytest.approx(1.0, abs=1e-6)
     assert summary["is_estimate"] is True
+    # Establishments are loaded for two thirds of the area and none were found: a real zero.
+    assert summary["establishments"]["coverage_ratio"] == pytest.approx(2 / 3, rel=1e-3)
+    assert summary["establishments"]["total"] == 0
+    # Parcels are not loaded anywhere: unknown, not zero.
+    assert summary["parcels"] == {"coverage_ratio": 0.0, "summary": None}
 
 
 def test_area_outside_loaded_data_has_low_confidence_and_no_estimates(conn):
@@ -85,9 +104,22 @@ def test_area_outside_loaded_data_has_low_confidence_and_no_estimates(conn):
     summary = trade_area.summarize(conn, area)
     assert summary["estimates"] == []
     assert summary["confidence"]["level"] == "low"
-    assert summary["establishments"]["total"] == 0
+    assert summary["establishments"] == {"coverage_ratio": 0.0, "total": None, "groups": []}
+    assert summary["parcels"]["summary"] is None
 
 
 def test_radius_limits(conn):
     with pytest.raises(trade_area.AreaError):
         trade_area.radius_area(conn, -76.6, 39.3, 10_000_000)
+
+
+def test_sample_load_has_unknown_coverage(conn):
+    with ingestion_run(
+        conn, dataset_key="baltimore_parcels", coverage_key="county:24510", geographic_coverage="test",
+        vintage="2024", source_url="test://", parameters={"limit": 10},
+    ):
+        pass
+    area = trade_area.radius_area(conn, -76.615, 39.295, 200)
+    summary = trade_area.summarize(conn, area)
+    assert summary["parcels"]["coverage_ratio"] is None
+    assert summary["parcels"]["summary"]["parcels"] == 0

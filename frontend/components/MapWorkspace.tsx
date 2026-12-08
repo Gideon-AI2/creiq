@@ -83,6 +83,30 @@ export function MapWorkspace() {
       .finally(() => setBusy(false));
   }, []);
 
+  // The results panel narrows the map, which can push the analysed area out of view.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !summary) return;
+    map.resize();
+    const bounds = new maplibregl.LngLatBounds();
+    const visit = (c: unknown): void => {
+      if (Array.isArray(c) && typeof c[0] === "number") bounds.extend(c as [number, number]);
+      else if (Array.isArray(c)) c.forEach(visit);
+    };
+    visit((summary.area.geometry as { coordinates: unknown }).coordinates);
+    if (bounds.isEmpty()) return;
+    // Tested in screen space: on a rotated map getBounds() also encloses off-screen ground.
+    const { clientWidth, clientHeight } = map.getContainer();
+    const corners = [bounds.getSouthWest(), bounds.getSouthEast(), bounds.getNorthEast(), bounds.getNorthWest()];
+    const visible = corners.every((corner) => {
+      const { x, y } = map.project(corner);
+      return x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight;
+    });
+    if (!visible) {
+      map.fitBounds(bounds, { padding: 40, maxZoom: map.getZoom() });
+    }
+  }, [summary]);
+
   useEffect(() => {
     Promise.all([api.geographyTypes(), api.categories()])
       .then(([t, c]) => {

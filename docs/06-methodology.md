@@ -93,6 +93,13 @@ closures lag. Counts are lower bounds and must not be read as complete inventori
 The zoning districts that contain the parcel centroid. A parcel split by a district line reports
 only the district at its centroid.
 
+### Dataset coverage of a trade area
+Establishments and parcels are loaded per county. For each, coverage is the share of the trade
+area lying in counties with a current load. At zero coverage no counts are returned (unknown, not
+zero); at partial coverage counts describe the covered part only and the interface says so. A
+sample load (`--parcel-limit`) or a load whose county boundary is missing has unknown coverage:
+counts are returned with a warning that they may be incomplete.
+
 ### Parcel summary in a trade area
 Parcels whose centroid is inside the area. Total assessed value is the sum of land and improvement
 assessments and is not market value.

@@ -80,8 +80,11 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
         </>
       )}
 
-      <h3>Businesses ({formatValue(establishments.total, "count")})</h3>
-      <p className="note">Counted from OpenStreetMap. Volunteer-mapped, so counts are a lower bound.</p>
+      <h3>Businesses{establishments.total !== null && ` (${formatValue(establishments.total, "count")})`}</h3>
+      <CoverageNote ratio={establishments.coverage_ratio} what="Business data" />
+      {establishments.total !== null && (
+        <p className="note">Counted from OpenStreetMap. Volunteer-mapped, so counts are a lower bound.</p>
+      )}
       <table>
         <tbody>
           {establishments.groups.map((g) => (
@@ -94,15 +97,24 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
       </table>
 
       <h3>Parcels</h3>
-      <table>
-        <tbody>
-          <tr><th scope="row">Parcels</th><td>{formatValue(parcels.parcels, "count")}</td></tr>
-          <tr><th scope="row">Vacant lots</th><td>{formatValue(parcels.vacant_lots, "count")}</td></tr>
-          <tr><th scope="row">Vacant buildings</th><td>{formatValue(parcels.vacant_buildings, "count")}</td></tr>
-          <tr><th scope="row">Total assessed value</th><td>{formatValue(parcels.assessed_value_total, "usd")}</td></tr>
-          <tr><th scope="row">Median year built</th><td>{parcels.median_year_built ?? "n/a"}</td></tr>
-        </tbody>
-      </table>
+      <CoverageNote ratio={parcels.coverage_ratio} what="Parcel data" />
+      {parcels.summary && (
+        <table>
+          <tbody>
+            <tr><th scope="row">Parcels</th><td>{formatValue(parcels.summary.parcels, "count")}</td></tr>
+            <tr><th scope="row">Vacant lots</th><td>{formatValue(parcels.summary.vacant_lots, "count")}</td></tr>
+            <tr>
+              <th scope="row">Vacant buildings</th>
+              <td>{formatValue(parcels.summary.vacant_buildings, "count")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Total assessed value</th>
+              <td>{formatValue(parcels.summary.assessed_value_total, "usd")}</td>
+            </tr>
+            <tr><th scope="row">Median year built</th><td>{parcels.summary.median_year_built ?? "n/a"}</td></tr>
+          </tbody>
+        </table>
+      )}
 
       <h3>Sources</h3>
       <ul className="sources">
@@ -118,5 +130,19 @@ export function TradeAreaPanel({ summary, onClose }: { summary: TradeAreaSummary
         apportionment error. See {summary.methodology_ref}.
       </p>
     </aside>
+  );
+}
+
+/** Says when a dataset is missing for all or part of the area, so an absent count is not read as zero. */
+function CoverageNote({ ratio, what }: { ratio: number | null; what: string }) {
+  if (ratio === null) {
+    return <p className="note">{what} is only partly loaded, so counts for this area may be incomplete.</p>;
+  }
+  if (ratio >= 0.99) return null;
+  if (ratio === 0) return <p className="note">{what} is not loaded for this area, so no counts are shown.</p>;
+  return (
+    <p className="note">
+      {what} is loaded for about {Math.round(ratio * 100)}% of this area. Counts cover that part only.
+    </p>
   );
 }
